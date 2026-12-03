@@ -12,7 +12,7 @@ let activeTool=null,drawColor='#ffd632',penSize=3,opacity=1;
 let isDrawing=false,lastX=0,lastY=0,shapeSnap=null;
 let drawCtx=null,pptxDrawCtx=null;
 let annotations={};
-let pptxSlides=[],pptxCurrent=0,pptxCanvases=[];
+let pptxSlides=[],pptxCurrent=0,pptxCanvases=[],pptxTexts=[];
 let searchResults=[],globalSearchIdx=0,allTextItems={};
 let vSidebarOpen=true;
 let folderColor='#5599e0';
@@ -1435,7 +1435,7 @@ async function openPPTX(file,dataUrl){
   document.getElementById('v-pg-ctrl').style.display='flex';
   document.getElementById('pptx-loading').style.display='flex';
   document.getElementById('pptx-loading-detail').textContent='';
-  pptxSlides=[];pptxCanvases=[];pptxCurrent=0;
+  pptxSlides=[];pptxCanvases=[];pptxCurrent=0;pptxTexts=[];
 
   try{
     const b64raw=dataUrl.split(',')[1];
@@ -1452,6 +1452,7 @@ async function openPPTX(file,dataUrl){
       const xml=await zip.files[slideFiles[si]].async('string');
       const canvas=await renderPPTXSlide(zip,xml,slideFiles[si]);
       pptxSlides.push(canvas);
+      pptxTexts.push(slideText(xml));
     }
 
     document.getElementById('pptx-loading').style.display='none';
@@ -1468,6 +1469,12 @@ async function openPPTX(file,dataUrl){
   }catch(e){
     document.getElementById('pptx-loading').innerHTML=`<span style="color:var(--danger)">Error: ${e.message}</span><br><button class="btn btn-ghost" style="margin-top:12px" onclick="downloadEditedFile()">Download original</button>`;
   }
+}
+
+// Plain text of one slide, one line per paragraph (includes tables and grouped shapes).
+function slideText(xml){
+  const d=new DOMParser().parseFromString(xml,'text/xml');
+  return [...d.getElementsByTagName('a:p')].map(p=>[...p.getElementsByTagName('a:t')].map(t=>t.textContent).join('')).filter(t=>t.trim()).join('\n');
 }
 
 async function renderPPTXSlide(zip,slideXml,slidePath){

@@ -1,0 +1,18 @@
+name = "folio-ai"
+main = "src/index.js"
+compatibility_date = "2026-08-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "group-chat-9f06f"
+# Comma-separated list of sites allowed to call this API
+ALLOWED_ORIGINS = "https://giovannibonsague.github.io"
+MODEL = "gpt-6-luna"
+# Safety net for your bill: total uncached AI calls per day across all users
+DAILY_GLOBAL_LIMIT = "2000"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "folio-ai"
+database_id = "PASTE_YOUR_DATABASE_ID"
+
+# The OpenAI key is a secret, never put it here:  npx wrangler secret put OPENAI_API_KEY

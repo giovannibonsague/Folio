@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from './helpers.js';
+import { billingPeriod } from '../src/quota.js';
+
+const TEXT = 'Mitochondria produce ATP through cellular respiration in eukaryotic cells. ';
+const ask = (action, extra = {}) => ({ body: { action, documentId: 'doc1', contextText: TEXT, ...extra } });
+const CHUNKS = [{ page: 2, text: TEXT }];
+
+test('rejects missing, forged, expired and wrong-project tokens', async () => {
+  const s = await setup();
+  const good = await s.token('alice');
+  for (const auth of ['', 'Bearer nonsense', `Bearer ${good.slice(0, -6)}AAAAAA`,
+    `Bearer ${await s.token('alice', { exp: 1 })}`, `Bearer ${await s.token('alice', { aud: 'other' })}`])
+    assert.equal((await s.call('/api/ai/usage', { auth })).status, 401);
+  assert.equal((await s.call('/api/ai/usage')).status, 200);
+});
+test('CORS only for allowed origins', async () => {
+  const s = await setup();
+  assert.equal((await s.call('/api/ai/usage')).headers.get('access-control-allow-origin'), 'https://site.test');
+  assert.equal((await s.call('/api/ai/usage', { origin: 'https://evil.test' })).headers.get('access-control-allow-origin'), null);
+});
+test('free tier: 5 actions then 402 with upgrade payload', async () => {
+  const s = await setup();
+  for (let i = 0; i < 5; i++) assert.equal((await s.call('/api/ai/study', ask('generate_quiz'))).status, 200);
+  const r = await s.call('/api/ai/study', ask('generate_quiz'));
+  assert.equal(r.status, 402); assert.equal(r.body.upgrade.tier, 'pro'); assert.equal(r.body.usage.used, 5);
+  assert.equal(s.model.calls.length, 5);
+});
+test('parallel requests cannot overshoot the cap', async () => {
+  const s = await setup();
+  const all = await Promise.all(Array.from({ length: 9 }, () => s.call('/api/ai/study', ask('generate_quiz'))));
+  assert.equal(all.filter(r => r.status === 200).length, 5);
+});
+test('ultra at cap gets 429; per-minute limit gets 429', async () => {
+  const s = await setup();
+  await s.setTier('alice', 'ultra'); s.clearRate();
+  await s.call('/api/ai/study', ask('generate_quiz'));
+  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=500');
+  const r = await s.call('/api/ai/study', ask('generate_quiz'));
+  assert.equal(r.status, 429); assert.equal(r.body.error, 'quota_exceeded');
+  for (let i = 0; i < 12; i++) await s.call('/api/ai/study', ask('generate_quiz'));
+  assert.equal((await s.call('/api/ai/study', ask('generate_quiz'))).body.error, 'rate_limited');
+});
+test('identical summaries are cached and free; cache is per user', async () => {
+  const s = await setup();
+  const a = await s.call('/api/ai/study', ask('summarize_section'));
+  const b = await s.call('/api/ai/study', ask('summarize_section'));
+  assert.equal(b.body.cached, true); assert.equal(b.body.usage.used, 1); assert.equal(a.body.result, b.body.result);
+  await s.call('/api/ai/study', { ...ask('summarize_section'), user: 'bob' });
+  assert.equal(s.model.calls.length, 2);
+});
+test('failed or malformed AI calls are refunded', async () => {
+  const s = await setup();
+  for (const reply of ['fail', 'not json', '{"questions":[]}']) {
+    s.model.reply = reply;
+    assert.equal((await s.call('/api/ai/study', ask('generate_quiz'))).status, 502);
+  }
+  assert.equal((await s.call('/api/ai/usage')).body.used, 0);
+});
+test('context is capped at 12,000 characters and short text is refused free', async () => {
+  const s = await setup();
+  const r = await s.call('/api/ai/study', ask('summarize_section', { contextText: 'x'.repeat(50000) }));
+  assert.equal(r.body.truncated, true);
+  assert.ok(s.model.calls[0].messages[1].content.length < 12100);
+  assert.equal((await s.call('/api/ai/study', ask('generate_quiz', { contextText: 'hi' }))).status, 400);
+});
+test('flashcards save to a deck; free is limited to 3 decks without spending credits', async () => {
+  const s = await setup();
+  const r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'Bio', targetCount: 3 }));
+  assert.equal(r.body.deck.added, 3); assert.equal(r.body.result[0].front, 'Q1');
+  const again = await s.call('/api/ai/study', ask('generate_flashcards', { deckId: r.body.deck.id, targetCount: 3 }));
+  assert.equal(again.body.cached, true); assert.equal(again.body.deck.added, 0);
+  await s.call('/api/decks', { body: { name: 'two' } }); await s.call('/api/decks', { body: { name: 'three' } });
+  assert.equal((await s.call('/api/decks', { body: { name: 'four' } })).status, 402);
+  const blocked = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'x', targetCount: 4 }));
+  assert.equal(blocked.body.error, 'deck_limit');
+  assert.equal((await s.call('/api/ai/usage')).body.used, 1);
+});
+test("users cannot touch each other's decks", async () => {
+  const s = await setup();
+  const d = (await s.call('/api/decks', { body: { name: 'mine' } })).body;
+  assert.equal((await s.call(`/api/decks/${d.id}/cards`, { user: 'bob' })).status, 404);
+  assert.equal((await s.call(`/api/decks/${d.id}`, { user: 'bob', method: 'DELETE' })).status, 404);
+  assert.equal((await s.call('/api/ai/study', { ...ask('generate_flashcards', { deckId: d.id }), user: 'bob' })).status, 404);
+});
+test('chat: blocked for free, cited for pro, invented citations removed', async () => {
+  const s = await setup();
+  const q = ask('chat_document', { userQuery: 'What?', chunks: CHUNKS });
+  assert.equal((await s.call('/api/ai/study', q)).status, 402);
+  await s.setTier('alice', 'pro');
+  const r = await s.call('/api/ai/study', q);
+  assert.match(r.body.result, /\[Page 2\]/); assert.doesNotMatch(r.body.result, /99/);
+});
+test('expired paid tier falls back to free', async () => {
+  const s = await setup();
+  await s.setTier('alice', 'pro');
+  s.env.DB.sql.exec('UPDATE users SET tier_expires_at=1');
+  assert.equal((await s.call('/api/ai/usage')).body.limit, 5);
+});
+test('billing periods reset monthly and clamp short months', () => {
+  const anchor = Date.UTC(2027, 0, 31);
+  const p = billingPeriod(anchor, Date.UTC(2027, 2, 1));
+  assert.equal(new Date(p.start).toISOString().slice(0, 10), '2027-02-28');
+  assert.equal(new Date(p.end).toISOString().slice(0, 10), '2027-03-31');
+});
