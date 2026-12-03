@@ -486,17 +486,6 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
 .share-user-row:last-child{border-bottom:none}
 .share-avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#6b4d1e);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#1a1408;flex-shrink:0}
 
-/* ── AI PANEL ── */
-.ai-msg{padding:11px 13px;border-radius:var(--r12);font-size:13px;line-height:1.7;animation:fadeIn .25s ease both;margin-bottom:8px}
-.ai-msg.user{background:var(--accent3);border:1px solid rgba(200,169,110,.2);color:var(--text);align-self:flex-end;max-width:90%}
-.ai-msg.assistant{background:var(--bg3);border:1px solid var(--border);color:var(--text2)}
-.ai-msg.thinking{color:var(--text3);font-style:italic;border-color:transparent}
-.ai-cite{font-size:11px;color:var(--accent);font-family:var(--mono);margin-top:5px}
-#ai-msgs{display:flex;flex-direction:column;padding:10px;overflow-y:auto;flex:1;gap:2px}
-.ai-input-row{display:flex;gap:6px;padding:10px;border-top:1px solid var(--border);flex-shrink:0}
-.ai-input-row input{flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:7px;padding:8px 10px;color:var(--text);font-family:var(--sans);font-size:13px;outline:none;transition:border-color .15s}
-.ai-input-row input:focus{border-color:var(--accent)}
-
 /* ── SEARCH HISTORY ── */
 .search-hist-item{padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12.5px;color:var(--text3);display:flex;align-items:center;gap:7px;transition:background .15s}
 .search-hist-item:hover{background:var(--bg3);color:var(--text2)}
@@ -916,7 +905,6 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
         <div class="stab" onclick="switchSTab('edit')">Edit</div>
         <div class="stab" onclick="switchSTab('read')">Read</div>
         <div class="stab" onclick="switchSTab('bm')">TOC</div>
-        <div class="stab" onclick="switchSTab('ai')">AI</div>
         <div class="stab" onclick="switchSTab('trans')">Translate</div>
       </div>
 
@@ -1136,24 +1124,6 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
             <button class="btn btn-primary" style="width:100%;justify-content:center;font-size:12px" onclick="addBookmark()">+ Bookmark current page</button>
           </div>
           <div id="bm-list" style="padding:6px;flex:1;overflow-y:auto"></div>
-        </div>
-      </div>
-
-      <!-- AI TAB -->
-      <div class="scontent" id="st-ai" style="display:none;flex-direction:column;height:100%">
-        <div style="padding:10px;border-bottom:1px solid var(--border)">
-          <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Powered by Transformers.js (local AI, no internet needed)</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button class="tbtn" onclick="aiSummarize('page')" style="flex:1;justify-content:center;font-size:11.5px">Summarize page</button>
-            <button class="tbtn" onclick="aiSummarize('doc')" style="flex:1;justify-content:center;font-size:11.5px">Summarize doc</button>
-          </div>
-        </div>
-        <div id="ai-msgs" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;padding:10px;gap:6px"></div>
-        <div class="ai-input-row">
-          <input type="text" id="ai-input" placeholder="Ask about this document…" onkeydown="if(event.key==='Enter')aiAsk()">
-          <button class="icon-btn" onclick="aiAsk()" style="background:var(--accent);color:#1a1408;width:34px;height:34px;border-radius:7px">
-            <svg width="14" height="14" fill="none" viewBox="0 0 14 14"><path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
         </div>
       </div>
 
@@ -2349,11 +2319,11 @@ function handleSearchKey(e){if(e.key==='Enter'){e.shiftKey?prevResult():runSearc
 // ═══ SIDEBAR ═══
 function toggleVSidebar(){vSidebarOpen=!vSidebarOpen;document.getElementById('vsidebar').classList.toggle('closed',!vSidebarOpen)}
 function switchSTab(t){
-  ['search','thumbs','edit','read','bm','ai','trans'].forEach(s=>{
+  ['search','thumbs','edit','read','bm','trans'].forEach(s=>{
     const el=document.getElementById('st-'+s);
-    if(el)el.style.display=s===t?(s==='search'||s==='ai'?'flex':'block'):'none';
+    if(el)el.style.display=s===t?(s==='search'?'flex':'block'):'none';
   });
-  document.querySelectorAll('.stab').forEach((el,i)=>el.classList.toggle('active',['search','thumbs','edit','read','bm','ai','trans'][i]===t));
+  document.querySelectorAll('.stab').forEach((el,i)=>el.classList.toggle('active',['search','thumbs','edit','read','bm','trans'][i]===t));
   if(t==='read')initTTSPanel();
 }
 
@@ -3677,81 +3647,6 @@ function copyShareLink(){
 }
 
 // ═══════════════════════════════════════════════════
-// AI SUMMARY & Q&A (Transformers.js — local, no API key)
-// ═══════════════════════════════════════════════════
-// We use the free summarization pipeline from Hugging Face Transformers.js
-// This runs entirely in the browser via WASM — no server, no API key
-let aiPipeline=null;let aiLoading=false;
-async function loadAIPipeline(){
-  if(aiPipeline)return aiPipeline;
-  if(aiLoading)return null;
-  aiLoading=true;
-  addAIMsg('Loading lightweight AI model (first time only, ~20MB download)…','thinking');
-  try{
-    const{pipeline}=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/transformers.min.js');
-    // Use distilbart-cnn-6-6 — fast, ~45MB, good summarization
-    aiPipeline=await pipeline('summarization','Xenova/distilbart-cnn-6-6',{quantized:true});
-    aiLoading=false;
-    return aiPipeline;
-  }catch(e){
-    addAIMsg('Could not load AI model: '+e.message,'assistant');aiLoading=false;return null;
-  }
-}
-function addAIMsg(text,role){
-  const el=document.getElementById('ai-msgs');if(!el)return;
-  const div=document.createElement('div');div.className='ai-msg '+role;div.textContent=text;
-  el.appendChild(div);el.scrollTop=el.scrollHeight;
-  return div;
-}
-async function aiSummarize(scope){
-  const pipe=await loadAIPipeline();if(!pipe)return;
-  let text='';
-  if(scope==='page'){
-    text=await ttsGetPageText(pdfPage);
-    addAIMsg('Summarize page '+pdfPage,'user');
-  } else {
-    addAIMsg('Summarize entire document','user');
-    for(let pg=1;pg<=Math.min(pdfTotal,10);pg++)text+=(await ttsGetPageText(pg))+' ';
-  }
-  if(!text.trim()){addAIMsg('No text found on this page.','assistant');return}
-  const thinking=addAIMsg('Summarizing…','thinking');
-  try{
-    // Truncate to 1024 tokens worth of text
-    const truncated=text.slice(0,3000);
-    const result=await pipe(truncated,{max_new_tokens:150,min_new_tokens:30});
-    thinking.remove();
-    const div=addAIMsg(result[0].summary_text,'assistant');
-    const cite=document.createElement('div');cite.className='ai-cite';cite.textContent='Based on page '+(scope==='page'?pdfPage:'1–'+Math.min(pdfTotal,10));
-    div.appendChild(cite);
-  }catch(e){if(thinking.parentNode)thinking.remove();addAIMsg('Error: '+e.message,'assistant')}
-}
-async function aiAsk(){
-  const q=document.getElementById('ai-input').value.trim();if(!q)return;
-  document.getElementById('ai-input').value='';
-  addAIMsg(q,'user');
-  const pipe=await loadAIPipeline();if(!pipe)return;
-  // Gather context: search all pages for relevant text
-  let bestText='';let bestPage=pdfPage;let bestScore=0;
-  const qWords=q.toLowerCase().split(' ').filter(w=>w.length>3);
-  for(let pg=1;pg<=Math.min(pdfTotal,30);pg++){
-    const txt=await ttsGetPageText(pg);
-    const score=qWords.filter(w=>txt.toLowerCase().includes(w)).length;
-    if(score>bestScore){bestScore=score;bestText=txt;bestPage=pg}
-  }
-  const context=bestText.slice(0,2500)||'No relevant text found.';
-  const thinking=addAIMsg('Searching document…','thinking');
-  try{
-    const prompt=`Context: ${context}\n\nQuestion: ${q}\nAnswer:`;
-    const result=await pipe(prompt,{max_new_tokens:120,min_new_tokens:10});
-    thinking.remove();
-    const div=addAIMsg(result[0].summary_text||'I could not find a clear answer.','assistant');
-    const cite=document.createElement('div');cite.className='ai-cite';
-    cite.textContent=`Most relevant: Page ${bestPage} (${bestScore} keyword matches)`;
-    div.appendChild(cite);
-  }catch(e){if(thinking.parentNode)thinking.remove();addAIMsg('Error: '+e.message,'assistant')}
-}
-
-// ═══════════════════════════════════════════════════
 // TRANSLATION (MyMemory — free, no API key needed)
 // ═══════════════════════════════════════════════════
 async function translatePage(){
@@ -3850,7 +3745,7 @@ const TOUR_STEPS=[
   {selector:'#s-bar',title:'Cloud Storage',body:'Files are stored securely in Firebase as chunks. Upload PDFs and presentations here.',pos:'center'},
   {selector:'.nav-item[onclick*="openUpload"]',title:'Add Files',body:'Upload PDFs or PPTX presentations. Large files are chunked automatically.',pos:'right'},
   {selector:'#viewer .vbar',title:'Viewer Toolbar',body:'When you open a file you get zoom, themes, fullscreen, comparison, extraction, and sharing tools.',pos:'center'},
-  {selector:'#vsidebar .stabs',title:'Sidebar Tabs',body:'Search text, browse page thumbnails, annotate, read aloud with TTS, manage bookmarks, use AI, and translate.',pos:'right'},
+  {selector:'#vsidebar .stabs',title:'Sidebar Tabs',body:'Search text, browse page thumbnails, annotate, read aloud with TTS, manage bookmarks, and translate.',pos:'right'},
   {selector:'#mobile-bottom-nav',title:'Mobile Navigation',body:'On your phone, the bottom bar keeps navigation always accessible.',pos:'top'},
 ];
 let tourStep=0;
