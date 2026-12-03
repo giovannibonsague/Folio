@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Folio — Reset Password</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Source+Sans+3:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div id="auth-overlay">
+  <div class="auth-box">
+    <div class="auth-logo">Folio</div>
+    <div class="auth-sub">Reset your password</div>
+    <form id="reset-form">
+      <div class="form-group"><label class="form-lbl" for="reset-email">Email</label><input class="form-input" type="email" id="reset-email" placeholder="you@example.com" autocomplete="email" required></div>
+      <button class="btn btn-primary" id="reset-btn" style="width:100%;justify-content:center;margin-top:16px">Send reset link</button>
+      <p id="reset-msg" role="status" style="font-size:13px;margin-top:14px;line-height:1.6"></p>
+    </form>
+    <div style="text-align:center;margin-top:12px"><a href="login.html" style="color:var(--text3);font-size:12.5px">Back to sign in</a></div>
+  </div>
+</div>
+<script type="module" src="js/reset.js"></script>
+</body>
+</html>

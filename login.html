@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Folio — Sign In</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Source+Sans+3:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<!-- BOOT: shown until Firebase reports whether someone is signed in -->
+<div id="boot-screen" role="status" aria-live="polite">
+  <div class="auth-logo">Folio</div>
+  <div class="spinner" id="boot-spinner" style="width:32px;height:32px"></div>
+  <p id="boot-msg">Checking your sign-in…</p>
+  <button class="btn btn-ghost" id="boot-retry" style="display:none" onclick="location.reload()">Try again</button>
+</div>
+<script>
+window._bootTimer=setTimeout(()=>{
+  document.getElementById('boot-msg').textContent='This is taking longer than usual. Check your connection.';
+  document.getElementById('boot-retry').style.display='';
+},10000);
+</script>
+
+<!-- AUTH -->
+<div id="auth-overlay">
+  <div class="auth-hero">
+    <h2>Read, mark up and organize your documents.</h2>
+    <p>Keep your PDFs and presentations in one place, add highlights and notes, and have pages read aloud.</p>
+    <ul class="auth-features">
+      <li><strong>PDFs and slides</strong>Keep PDF and PowerPoint files together in one library.</li>
+      <li><strong>Mark them up</strong>Highlight, draw and add text right on the page.</li>
+      <li><strong>Listen</strong>Have a page, a selection or a whole document read aloud.</li>
+      <li><strong>Notes and quotes</strong>Save notes linked to the file you are reading.</li>
+      <li><strong>Flashcards</strong>Turn what you are reading into cards and review them.</li>
+      <li><strong>Stay organized</strong>Sort files into folders and star your favorites.</li>
+    </ul>
+  </div>
+  <div class="auth-box">
+    <div class="auth-logo">Folio</div>
+    <div class="auth-sub">Your personal document studio</div>
+    <div class="auth-tabs">
+      <div class="auth-tab active" onclick="authTab('login')">Sign In</div>
+      <div class="auth-tab" onclick="authTab('signup')">Register</div>
+    </div>
+    <div class="auth-form active" id="af-login">
+      <div class="form-group"><label class="form-lbl">Email</label><input class="form-input" type="email" id="l-email" placeholder="you@example.com" autocomplete="email"></div>
+      <div class="form-group"><label class="form-lbl">Password</label><input class="form-input" type="password" id="l-pw" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"></div>
+      <div class="auth-err" id="l-err"></div>
+      <div id="login-attempts-warning"></div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:16px" onclick="doLogin()">Sign In</button>
+      <div style="text-align:center;margin-top:12px"><a href="reset.html" style="color:var(--text3);font-size:12.5px">Forgot password?</a></div>
+    </div>
+    <div class="auth-form" id="af-signup">
+      <div class="form-group"><label class="form-lbl">Name</label><input class="form-input" type="text" id="s-name" placeholder="Your name"></div>
+      <div class="form-group"><label class="form-lbl">Email</label><input class="form-input" type="email" id="s-email" placeholder="you@example.com" autocomplete="email"></div>
+      <div class="form-group"><label class="form-lbl">Password</label><input class="form-input" type="password" id="s-pw" placeholder="••••••••" autocomplete="new-password" onkeydown="if(event.key==='Enter')doSignup()"></div>
+      <div class="auth-err" id="s-err"></div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:16px" onclick="doSignup()">Create Account</button>
+    </div>
+    <div class="auth-steps">
+      <h3>How it works</h3>
+      <ol>
+        <li>Create an account or sign in.</li>
+        <li>Add a PDF or PowerPoint file.</li>
+        <li>Open it to read, highlight and take notes.</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/login.js"></script>
+</body>
+</html>
