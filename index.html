@@ -177,6 +177,10 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
 .form-input{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:var(--r8);padding:9px 13px;color:var(--text);font-family:var(--sans);font-size:13.5px;outline:none;transition:border-color .15s,box-shadow .15s}
 .form-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(200,169,110,.1)}
 
+/* ── BOOT SCREEN ── */
+#boot-screen{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;z-index:10000}
+#boot-screen p{font-size:13.5px;color:var(--text3)}
+
 /* ── AUTH OVERLAY ── */
 #auth-overlay{position:fixed;inset:0;background:var(--bg);display:flex;z-index:999;animation:fadeIn .4s ease;overflow-y:auto}
 .auth-hero{flex:1;display:flex;flex-direction:column;justify-content:center;padding:60px 8%;background:radial-gradient(circle at 20% 20%,var(--accent3),transparent 60%),var(--bg2);border-right:1px solid var(--border)}
@@ -581,7 +585,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
       <svg width="17" height="17" fill="none" viewBox="0 0 17 17"><path d="M2 4a1 1 0 011-1h4l1.5 2H14a1 1 0 011 1v7a1 1 0 01-1 1H3a1 1 0 01-1-1V4z" stroke="currentColor" stroke-width="1.4"/><path d="M8.5 8v4M6.5 10l2-2 2 2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
       <span class="nav-lbl">New Folder</span>
     </div>
-    <div class="nav-sec">Folders</div>
+    <div class="nav-sec" id="nav-folders-title" style="display:none">Folders</div>
     <div id="nav-folders"></div>
     <div class="nav-sec">Account</div>
     <div class="nav-item" onclick="showPage('account')" data-page="account">
@@ -689,8 +693,22 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
   </div>
 </div>
 
+<!-- BOOT: shown until Firebase reports whether someone is signed in -->
+<div id="boot-screen" role="status" aria-live="polite">
+  <div class="auth-logo">Folio</div>
+  <div class="spinner" id="boot-spinner" style="width:32px;height:32px"></div>
+  <p id="boot-msg">Checking your sign-in…</p>
+  <button class="btn btn-ghost" id="boot-retry" style="display:none" onclick="location.reload()">Try again</button>
+</div>
+<script>
+window._bootTimer=setTimeout(()=>{
+  document.getElementById('boot-msg').textContent='This is taking longer than usual. Check your connection.';
+  document.getElementById('boot-retry').style.display='';
+},10000);
+</script>
+
 <!-- AUTH -->
-<div id="auth-overlay">
+<div id="auth-overlay" style="display:none">
   <div class="auth-hero">
     <h2>Read, mark up and organize your documents.</h2>
     <p>Keep your PDFs and presentations in one place, add highlights and notes, and have pages read aloud.</p>
@@ -1239,6 +1257,8 @@ const cfg={apiKey:"AIzaSyCIVXdfzyovmWgPTTzCdF4MvNvZEEempU0",authDomain:"group-ch
 const app=initializeApp(cfg);const auth=getAuth(app);const db=getDatabase(app);
 window._FB={auth,db,ref,set,get,remove,push,update,onValue,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,updateProfile};
 onAuthStateChanged(auth,u=>{
+  clearTimeout(window._bootTimer);
+  document.getElementById('boot-screen').style.display='none';
   if(u){
     document.getElementById('auth-overlay').style.display='none';
     window._CU=u;
@@ -1610,6 +1630,7 @@ function openFolder(id){
 }
 function renderNavFolders(){
   const el=document.getElementById('nav-folders');
+  document.getElementById('nav-folders-title').style.display=allFolders.length?'':'none';
   el.innerHTML=allFolders.map(f=>`
     <div class="nav-folder-item" data-fid="${f.id}" onclick="openFolder('${f.id}')">
       <svg width="14" height="14" fill="none" viewBox="0 0 14 14"><path d="M1 3a1 1 0 011-1h3l1 1.5H12a1 1 0 011 1v6a1 1 0 01-1 1H2a1 1 0 01-1-1V3z" fill="${f.color}44" stroke="${f.color}" stroke-width="1.2"/></svg>
