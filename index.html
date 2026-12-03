@@ -66,6 +66,10 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
 .nav-logo:hover{background:var(--bg3)}
 .nav-logo-text{font-family:var(--serif);font-size:21px;font-weight:700;color:var(--accent);letter-spacing:.5px;white-space:nowrap;transition:opacity .2s,transform .2s}
 #nav.collapsed .nav-logo-text{opacity:0;pointer-events:none;transform:translateX(-10px)}
+.nav-logo svg{flex-shrink:0}
+.nav-logo-text{min-width:0;overflow:hidden}
+#nav.collapsed .nav-logo{padding-left:16px;padding-right:16px;gap:0}
+#nav.collapsed .nav-logo-text{width:0}
 .nav-scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:8px 6px}
 .nav-sec{font-size:10px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:var(--text3);padding:12px 10px 5px;white-space:nowrap;transition:opacity .2s}
 #nav.collapsed .nav-sec{opacity:0}
@@ -174,8 +178,15 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
 .form-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(200,169,110,.1)}
 
 /* ── AUTH OVERLAY ── */
-#auth-overlay{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:999;animation:fadeIn .4s ease}
-.auth-box{background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:38px;width:100%;max-width:420px;margin:20px;animation:slideUp .4s cubic-bezier(.34,1.56,.64,1)}
+#auth-overlay{position:fixed;inset:0;background:var(--bg);display:flex;z-index:999;animation:fadeIn .4s ease;overflow-y:auto}
+.auth-hero{flex:1;display:flex;flex-direction:column;justify-content:center;padding:60px 8%;background:radial-gradient(circle at 20% 20%,var(--accent3),transparent 60%),var(--bg2);border-right:1px solid var(--border)}
+.auth-hero h2{font-family:var(--serif);font-size:42px;line-height:1.2;color:var(--text);margin-bottom:18px;max-width:480px}
+.auth-hero p{font-size:16px;line-height:1.7;color:var(--text2);max-width:420px}
+.auth-box{flex:1;display:flex;flex-direction:column;padding:40px 24px;min-height:100%;height:max-content;animation:fadeIn .4s ease}
+.auth-box>*{width:100%;max-width:380px;margin-left:auto;margin-right:auto;flex-shrink:0}
+.auth-box>:first-child{margin-top:auto}
+.auth-box>:last-child{margin-bottom:auto}
+@media(max-width:860px){.auth-hero{display:none}}
 .auth-logo{font-family:var(--serif);font-size:30px;font-weight:700;color:var(--accent);margin-bottom:5px}
 .auth-sub{font-size:13.5px;color:var(--text3);margin-bottom:28px}
 .auth-tabs{display:flex;margin-bottom:22px;border-bottom:1px solid var(--border)}
@@ -414,6 +425,8 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
 @media(max-width:768px){
   #nav{position:fixed;left:0;top:0;bottom:0;transform:translateX(-110%);transition:transform .3s cubic-bezier(.4,0,.2,1);width:240px!important;min-width:240px!important;z-index:300}
   #nav.mobile-open{transform:translateX(0)}
+  #nav .nav-logo{gap:10px!important}
+  #nav .nav-logo-text{width:auto!important}
   #nav .nav-logo-text,#nav .nav-lbl,#nav .nav-sec{opacity:1!important;pointer-events:auto!important;transform:none!important}
   #nav-overlay.open{display:block}
   #mobile-bar{display:flex}
@@ -486,17 +499,6 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
 .share-user-row:last-child{border-bottom:none}
 .share-avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#6b4d1e);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#1a1408;flex-shrink:0}
 
-/* ── AI PANEL ── */
-.ai-msg{padding:11px 13px;border-radius:var(--r12);font-size:13px;line-height:1.7;animation:fadeIn .25s ease both;margin-bottom:8px}
-.ai-msg.user{background:var(--accent3);border:1px solid rgba(200,169,110,.2);color:var(--text);align-self:flex-end;max-width:90%}
-.ai-msg.assistant{background:var(--bg3);border:1px solid var(--border);color:var(--text2)}
-.ai-msg.thinking{color:var(--text3);font-style:italic;border-color:transparent}
-.ai-cite{font-size:11px;color:var(--accent);font-family:var(--mono);margin-top:5px}
-#ai-msgs{display:flex;flex-direction:column;padding:10px;overflow-y:auto;flex:1;gap:2px}
-.ai-input-row{display:flex;gap:6px;padding:10px;border-top:1px solid var(--border);flex-shrink:0}
-.ai-input-row input{flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:7px;padding:8px 10px;color:var(--text);font-family:var(--sans);font-size:13px;outline:none;transition:border-color .15s}
-.ai-input-row input:focus{border-color:var(--accent)}
-
 /* ── SEARCH HISTORY ── */
 .search-hist-item{padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12.5px;color:var(--text3);display:flex;align-items:center;gap:7px;transition:background .15s}
 .search-hist-item:hover{background:var(--bg3);color:var(--text2)}
@@ -554,7 +556,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
       <svg width="17" height="17" fill="none" viewBox="0 0 17 17"><path d="M2.5 3.5A1 1 0 013.5 2.5h4l2 2.5H13.5a1 1 0 011 1v8a1 1 0 01-1 1h-10a1 1 0 01-1-1V3.5z" stroke="currentColor" stroke-width="1.4"/></svg>
       <span class="nav-lbl">All Files</span>
     </div>
-    <div class="nav-item" onclick="showFavs()">
+    <div class="nav-item" id="nav-favs" onclick="showFavs()">
       <svg width="17" height="17" fill="none" viewBox="0 0 17 17"><path d="M8.5 2.5l1.7 3.5 3.8.55-2.75 2.68.65 3.77L8.5 11.2l-3.4 1.8.65-3.77L3 6.55l3.8-.55z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
       <span class="nav-lbl">Favorites</span>
     </div>
@@ -568,18 +570,11 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
     </div>
     <div class="nav-sec">Add</div>
     <div class="nav-item" onclick="openUpload('pdf')">
-      <svg width="17" height="17" fill="none" viewBox="0 0 17 17"><path d="M9.5 2H4.5a1 1 0 00-1 1v11a1 1 0 001 1h8a1 1 0 001-1V6l-4-4z" stroke="currentColor" stroke-width="1.4"/><path d="M9.5 2v4h4M8.5 8.5v4M6.5 10.5l2-2 2 2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg width="17" height="17" fill="none" viewBox="0 0 17 17"><path d="M10 1.8H4.5a1.2 1.2 0 00-1.2 1.2v11a1.2 1.2 0 001.2 1.2h8a1.2 1.2 0 001.2-1.2V5.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M10 1.8v3.7h3.7M6 8.5h5M6 10.7h5M6 12.9h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="nav-lbl">Add PDF</span>
     </div>
-    <!-- Fixed PPTX icon - looks like a presentation slide -->
     <div class="nav-item" onclick="openUpload('pptx')">
-      <svg width="17" height="17" fill="none" viewBox="0 0 17 17">
-        <rect x="1.5" y="2.5" width="14" height="10" rx="1.5" stroke="currentColor" stroke-width="1.4"/>
-        <path d="M5 14.5h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-        <path d="M8.5 12.5v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-        <path d="M4.5 10V5.5h2.5a2 2 0 010 4H4.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M10 10V5.5M10 7.5h2.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-      </svg>
+      <svg width="17" height="17" fill="none" viewBox="0 0 17 17"><rect x="2" y="3" width="13" height="9" rx="1.2" stroke="currentColor" stroke-width="1.4"/><path d="M1.2 3h14.6M8.5 12v1.5M8.5 13.5L6 15.5M8.5 13.5l2.5 2M5.8 9.5V8M8.5 9.5V6M11.2 9.5V7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
       <span class="nav-lbl">Add PPTX</span>
     </div>
     <div class="nav-item" onclick="openFolderModal()">
@@ -642,8 +637,8 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
     <div class="topbar">
       <h1>All Files</h1>
       <button class="btn btn-ghost" style="font-size:12px" onclick="openFolderModal()">New Folder</button>
-      <button class="btn btn-ghost" style="font-size:12px" onclick="openUpload('pdf')">Add PDF</button>
-      <button class="btn btn-ghost" style="font-size:12px" onclick="openUpload('pptx')">Add PPTX</button>
+      <button class="btn btn-ghost" style="font-size:12px" onclick="openUpload('pdf')"><svg width="14" height="14" fill="none" viewBox="0 0 17 17"><path d="M10 1.8H4.5a1.2 1.2 0 00-1.2 1.2v11a1.2 1.2 0 001.2 1.2h8a1.2 1.2 0 001.2-1.2V5.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M10 1.8v3.7h3.7M6 8.5h5M6 10.7h5M6 12.9h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>Add PDF</button>
+      <button class="btn btn-ghost" style="font-size:12px" onclick="openUpload('pptx')"><svg width="14" height="14" fill="none" viewBox="0 0 17 17"><rect x="2" y="3" width="13" height="9" rx="1.2" stroke="currentColor" stroke-width="1.4"/><path d="M1.2 3h14.6M8.5 12v1.5M8.5 13.5L6 15.5M8.5 13.5l2.5 2M5.8 9.5V8M8.5 9.5V6M11.2 9.5V7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>Add PPTX</button>
       <button class="btn btn-primary" style="font-size:12px" onclick="openFolderExplorer()" title="Import an entire folder from your device">
         <svg width="13" height="13" fill="none" viewBox="0 0 13 13"><path d="M1 3a1 1 0 011-1h3l1 1.5H11a1 1 0 011 1v5.5a1 1 0 01-1 1H2a1 1 0 01-1-1V3z" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 5.5v3M5 7l1.5 1.5L8 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Import Folder
@@ -696,6 +691,10 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
 
 <!-- AUTH -->
 <div id="auth-overlay">
+  <div class="auth-hero">
+    <h2>Read, mark up and organize your documents.</h2>
+    <p>Keep your PDFs and presentations in one place, add highlights and notes, and have pages read aloud.</p>
+  </div>
   <div class="auth-box">
     <div class="auth-logo">Folio</div>
     <div class="auth-sub">Your personal document studio</div>
@@ -916,7 +915,6 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
         <div class="stab" onclick="switchSTab('edit')">Edit</div>
         <div class="stab" onclick="switchSTab('read')">Read</div>
         <div class="stab" onclick="switchSTab('bm')">TOC</div>
-        <div class="stab" onclick="switchSTab('ai')">AI</div>
         <div class="stab" onclick="switchSTab('trans')">Translate</div>
       </div>
 
@@ -1139,24 +1137,6 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
         </div>
       </div>
 
-      <!-- AI TAB -->
-      <div class="scontent" id="st-ai" style="display:none;flex-direction:column;height:100%">
-        <div style="padding:10px;border-bottom:1px solid var(--border)">
-          <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Powered by Transformers.js (local AI, no internet needed)</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button class="tbtn" onclick="aiSummarize('page')" style="flex:1;justify-content:center;font-size:11.5px">Summarize page</button>
-            <button class="tbtn" onclick="aiSummarize('doc')" style="flex:1;justify-content:center;font-size:11.5px">Summarize doc</button>
-          </div>
-        </div>
-        <div id="ai-msgs" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;padding:10px;gap:6px"></div>
-        <div class="ai-input-row">
-          <input type="text" id="ai-input" placeholder="Ask about this document…" onkeydown="if(event.key==='Enter')aiAsk()">
-          <button class="icon-btn" onclick="aiAsk()" style="background:var(--accent);color:#1a1408;width:34px;height:34px;border-radius:7px">
-            <svg width="14" height="14" fill="none" viewBox="0 0 14 14"><path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-        </div>
-      </div>
-
       <!-- TRANSLATE TAB -->
       <div class="scontent" id="st-trans" style="display:none;padding:0">
         <div class="etool-section">
@@ -1346,7 +1326,8 @@ function showPage(n){
   document.querySelectorAll('.mob-nav-item[data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===n));
   if(n!=='files'){currentFolderId=null;document.querySelectorAll('.nav-folder-item').forEach(el=>{el.style.background='';el.style.color=''})}
   curPage=n;closeMobileNav();
-  if(n==='files')renderFiles();
+  document.getElementById('nav-favs').classList.remove('active');
+  if(n==='files'){document.getElementById('f-filter').value='all';renderFiles()}
   if(n==='history')renderHistory();
 }
 
@@ -1693,6 +1674,12 @@ function renderFiles(){
     bc.innerHTML='';
   }
 
+  const favView=filter==='fav'&&!currentFolderId;
+  if(curPage==='files'){
+    document.querySelector('#page-files h1').textContent=favView?'Favorites':'All Files';
+    document.getElementById('nav-favs').classList.toggle('active',favView);
+    document.querySelector('.nav-item[data-page="files"]').classList.toggle('active',!favView);
+  }
   const grid=document.getElementById('files-grid');let items=[];
   if(!currentFolderId&&(filter==='all'||filter==='folder'))allFolders.forEach(f=>{if(!search||f.name.toLowerCase().includes(search))items.push({...f,_type:'folder'})});
   let files=allFiles.filter(f=>{if(currentFolderId)return f.folderId===currentFolderId;if(filter==='fav')return f.fav;if(filter==='pdf')return f.type==='pdf';if(filter==='pptx')return f.type==='pptx';return true});
@@ -1700,6 +1687,7 @@ function renderFiles(){
   if(sort==='oldest')files.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
   else if(sort==='name')files.sort((a,b)=>a.name.localeCompare(b.name));
   items=[...items,...files];
+  if(!items.length&&favView&&!search){grid.innerHTML=`<div class="empty-state"><svg width="44" height="44" fill="none" viewBox="0 0 44 44"><path d="M22 6l5 10.5 11.5 1.6-8.4 8 2.1 11.4L22 32l-10.2 5.5 2.1-11.4-8.4-8L17 16.500z" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/></svg><h3>No favorites yet</h3><p>Click the star on a file, or use its menu, to keep it here.</p><button class="btn btn-ghost" onclick="showPage('files')">Browse all files</button></div>`;return}
   if(!items.length){grid.innerHTML=`<div class="empty-state"><svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="6" y="5" width="26" height="34" rx="4" stroke="var(--border2)" stroke-width="2"/></svg><h3>${search?'No results':'No files'}</h3><p>${search?'Try different search':'Add files above'}</p></div>`;return}
   grid.innerHTML=items.map((item,i)=>{
     if(item._type==='folder'){
@@ -1739,7 +1727,7 @@ function exitFolder(){
   // Clear nav highlight
   document.querySelectorAll('.nav-folder-item').forEach(el=>{el.style.background='';el.style.color=''});
 }
-function showFavs(){document.getElementById('f-filter').value='fav';showPage('files')}
+function showFavs(){showPage('files');currentFolderId=null;document.getElementById('f-filter').value='fav';document.getElementById('f-search').value='';renderFiles()}
 async function toggleFav(id){const f=allFiles.find(x=>x.id===id);if(!f)return;await dbSet(`users/${uid()}/files/${id}/fav`,!f.fav);toast(!f.fav?'Added to favorites':'Removed from favorites')}
 
 // Drag & Drop
@@ -2349,11 +2337,11 @@ function handleSearchKey(e){if(e.key==='Enter'){e.shiftKey?prevResult():runSearc
 // ═══ SIDEBAR ═══
 function toggleVSidebar(){vSidebarOpen=!vSidebarOpen;document.getElementById('vsidebar').classList.toggle('closed',!vSidebarOpen)}
 function switchSTab(t){
-  ['search','thumbs','edit','read','bm','ai','trans'].forEach(s=>{
+  ['search','thumbs','edit','read','bm','trans'].forEach(s=>{
     const el=document.getElementById('st-'+s);
-    if(el)el.style.display=s===t?(s==='search'||s==='ai'?'flex':'block'):'none';
+    if(el)el.style.display=s===t?(s==='search'?'flex':'block'):'none';
   });
-  document.querySelectorAll('.stab').forEach((el,i)=>el.classList.toggle('active',['search','thumbs','edit','read','bm','ai','trans'][i]===t));
+  document.querySelectorAll('.stab').forEach((el,i)=>el.classList.toggle('active',['search','thumbs','edit','read','bm','trans'][i]===t));
   if(t==='read')initTTSPanel();
 }
 
@@ -3677,81 +3665,6 @@ function copyShareLink(){
 }
 
 // ═══════════════════════════════════════════════════
-// AI SUMMARY & Q&A (Transformers.js — local, no API key)
-// ═══════════════════════════════════════════════════
-// We use the free summarization pipeline from Hugging Face Transformers.js
-// This runs entirely in the browser via WASM — no server, no API key
-let aiPipeline=null;let aiLoading=false;
-async function loadAIPipeline(){
-  if(aiPipeline)return aiPipeline;
-  if(aiLoading)return null;
-  aiLoading=true;
-  addAIMsg('Loading lightweight AI model (first time only, ~20MB download)…','thinking');
-  try{
-    const{pipeline}=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/transformers.min.js');
-    // Use distilbart-cnn-6-6 — fast, ~45MB, good summarization
-    aiPipeline=await pipeline('summarization','Xenova/distilbart-cnn-6-6',{quantized:true});
-    aiLoading=false;
-    return aiPipeline;
-  }catch(e){
-    addAIMsg('Could not load AI model: '+e.message,'assistant');aiLoading=false;return null;
-  }
-}
-function addAIMsg(text,role){
-  const el=document.getElementById('ai-msgs');if(!el)return;
-  const div=document.createElement('div');div.className='ai-msg '+role;div.textContent=text;
-  el.appendChild(div);el.scrollTop=el.scrollHeight;
-  return div;
-}
-async function aiSummarize(scope){
-  const pipe=await loadAIPipeline();if(!pipe)return;
-  let text='';
-  if(scope==='page'){
-    text=await ttsGetPageText(pdfPage);
-    addAIMsg('Summarize page '+pdfPage,'user');
-  } else {
-    addAIMsg('Summarize entire document','user');
-    for(let pg=1;pg<=Math.min(pdfTotal,10);pg++)text+=(await ttsGetPageText(pg))+' ';
-  }
-  if(!text.trim()){addAIMsg('No text found on this page.','assistant');return}
-  const thinking=addAIMsg('Summarizing…','thinking');
-  try{
-    // Truncate to 1024 tokens worth of text
-    const truncated=text.slice(0,3000);
-    const result=await pipe(truncated,{max_new_tokens:150,min_new_tokens:30});
-    thinking.remove();
-    const div=addAIMsg(result[0].summary_text,'assistant');
-    const cite=document.createElement('div');cite.className='ai-cite';cite.textContent='Based on page '+(scope==='page'?pdfPage:'1–'+Math.min(pdfTotal,10));
-    div.appendChild(cite);
-  }catch(e){if(thinking.parentNode)thinking.remove();addAIMsg('Error: '+e.message,'assistant')}
-}
-async function aiAsk(){
-  const q=document.getElementById('ai-input').value.trim();if(!q)return;
-  document.getElementById('ai-input').value='';
-  addAIMsg(q,'user');
-  const pipe=await loadAIPipeline();if(!pipe)return;
-  // Gather context: search all pages for relevant text
-  let bestText='';let bestPage=pdfPage;let bestScore=0;
-  const qWords=q.toLowerCase().split(' ').filter(w=>w.length>3);
-  for(let pg=1;pg<=Math.min(pdfTotal,30);pg++){
-    const txt=await ttsGetPageText(pg);
-    const score=qWords.filter(w=>txt.toLowerCase().includes(w)).length;
-    if(score>bestScore){bestScore=score;bestText=txt;bestPage=pg}
-  }
-  const context=bestText.slice(0,2500)||'No relevant text found.';
-  const thinking=addAIMsg('Searching document…','thinking');
-  try{
-    const prompt=`Context: ${context}\n\nQuestion: ${q}\nAnswer:`;
-    const result=await pipe(prompt,{max_new_tokens:120,min_new_tokens:10});
-    thinking.remove();
-    const div=addAIMsg(result[0].summary_text||'I could not find a clear answer.','assistant');
-    const cite=document.createElement('div');cite.className='ai-cite';
-    cite.textContent=`Most relevant: Page ${bestPage} (${bestScore} keyword matches)`;
-    div.appendChild(cite);
-  }catch(e){if(thinking.parentNode)thinking.remove();addAIMsg('Error: '+e.message,'assistant')}
-}
-
-// ═══════════════════════════════════════════════════
 // TRANSLATION (MyMemory — free, no API key needed)
 // ═══════════════════════════════════════════════════
 async function translatePage(){
@@ -3850,7 +3763,7 @@ const TOUR_STEPS=[
   {selector:'#s-bar',title:'Cloud Storage',body:'Files are stored securely in Firebase as chunks. Upload PDFs and presentations here.',pos:'center'},
   {selector:'.nav-item[onclick*="openUpload"]',title:'Add Files',body:'Upload PDFs or PPTX presentations. Large files are chunked automatically.',pos:'right'},
   {selector:'#viewer .vbar',title:'Viewer Toolbar',body:'When you open a file you get zoom, themes, fullscreen, comparison, extraction, and sharing tools.',pos:'center'},
-  {selector:'#vsidebar .stabs',title:'Sidebar Tabs',body:'Search text, browse page thumbnails, annotate, read aloud with TTS, manage bookmarks, use AI, and translate.',pos:'right'},
+  {selector:'#vsidebar .stabs',title:'Sidebar Tabs',body:'Search text, browse page thumbnails, annotate, read aloud with TTS, manage bookmarks, and translate.',pos:'right'},
   {selector:'#mobile-bottom-nav',title:'Mobile Navigation',body:'On your phone, the bottom bar keeps navigation always accessible.',pos:'top'},
 ];
 let tourStep=0;
