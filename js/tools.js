@@ -170,6 +170,18 @@ selTool = t => { basicSel(t); syncTool(); };
 resetToolUI = () => { basicReset(); syncTool(); };
 selColor = c => { basicColor(c); syncTool(); };
 
+// ── Phones: the reader sidebar is a drawer, like the one on the home screen ──
+const phone = matchMedia('(max-width: 768px)');
+const shade = document.createElement('div');
+shade.id = 'vside-shade';
+viewer.append(shade);
+function drawer(open) { $('vsidebar').classList.toggle('mobile-open', open); shade.classList.toggle('open', open); }
+shade.onclick = () => { if (listening) { setListen(false); refit(); } else drawer(false); };
+const basicSidebar = toggleVSidebar;
+toggleVSidebar = () => phone.matches ? drawer(!$('vsidebar').classList.contains('mobile-open')) : basicSidebar();
+// Picking a tool or a page gets the drawer out of the way.
+$('vsidebar').addEventListener('click', e => { if (phone.matches && e.target.closest('.tbtn,.thumb-item')) setTimeout(() => drawer(false), 120); });
+
 // ── Study / Reading switch ──
 // The page gets wider or narrower when the sidebar comes and goes, so fit it again.
 function refit() {
@@ -184,11 +196,11 @@ function setListen(on) {
     const tabs = [...side.querySelectorAll('.stab')];
     listening = { tab: tabs.find(t => t.classList.contains('active')), closed: side.classList.contains('closed') };
     viewer.classList.add('listening');
-    side.classList.remove('closed'); side.classList.add('mobile-open');
+    side.classList.remove('closed'); if (phone.matches) drawer(true);
     switchSTab('read');
   } else {
     viewer.classList.remove('listening');
-    side.classList.remove('mobile-open'); side.classList.toggle('closed', listening.closed);
+    drawer(false); side.classList.toggle('closed', listening.closed);
     listening.tab?.click();
     listening = null;
   }
@@ -317,9 +329,9 @@ title.after(mode, listen, line, history);
 buttons();
 
 const basicOpen = openFileById;
-openFileById = (...args) => { setListen(false); setLine(false); reset(); setMode(reading); return basicOpen(...args); };
+openFileById = (...args) => { setListen(false); drawer(false); setLine(false); reset(); setMode(reading); return basicOpen(...args); };
 const basicClose = closeViewer;
-closeViewer = () => { settle(); setListen(false); setLine(false); basicClose(); reset(); };
+closeViewer = () => { settle(); setListen(false); drawer(false); setLine(false); basicClose(); reset(); };
 if (typeof showPPTXSlide === 'function') {
   const basicSlide = showPPTXSlide;
   showPPTXSlide = (...args) => { reset(); return basicSlide(...args); };

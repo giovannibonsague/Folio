@@ -180,6 +180,8 @@ async function processUpload(file){
   if(uploadType==='pdf'&&ext!=='pdf'){toast('Please select a PDF file');return}
   if(uploadType==='pptx'&&!['pptx','ppt'].includes(ext)){toast('Please select a PPTX file');return}
 
+  if(!await FolioPlan.room(file.size))return;
+
   const pw=document.getElementById('up-prog-wrap');
   const fill=document.getElementById('up-fill');
   const lbl=document.getElementById('up-lbl');
@@ -226,48 +228,11 @@ async function processUpload(file){
   }
 
   fill.style.width='65%';lbl.textContent='Uploading to cloud…';
-
-  // CRITICAL: Strip the data URL prefix BEFORE chunking.
-  // The prefix "data:application/pdf;base64," shifts the payload so chunk
-  // boundaries land mid-base64-group (every 3 raw bytes = 4 base64 chars).
-  // Chunk size MUST be divisible by 4 to avoid corrupting the binary.
-  const commaIdx=base64.indexOf(',');
-  const mimePrefix=base64.slice(0,commaIdx+1); // e.g. "data:application/pdf;base64,"
-  const rawB64=base64.slice(commaIdx+1);        // pure base64, no prefix
-
-  // 720,000 is divisible by 4 and safely under Firebase's ~1MB string limit
-  const CHUNK=720000;
-  const chunks=[];
-  for(let i=0;i<rawB64.length;i+=CHUNK){
-    chunks.push(rawB64.slice(i,i+CHUNK));
-    if(chunks.length%10===0){
-      await new Promise(r=>setTimeout(r,0));
-      fill.style.width=(65+chunks.length/Math.ceil(rawB64.length/CHUNK)*20)+'%';
-    }
-  }
-
-  fill.style.width='88%';lbl.textContent='Saving to cloud…';
-
-  // Firebase Realtime DB: write metadata first, then each chunk as its own node
-  const {db,ref,set,push}=_FB;
-  const newRef=push(ref(db,`users/${uid()}/files`));
-  const fileId=newRef.key;
-
-  // Store metadata + mime prefix so we can reconstruct the full data URL
-  await set(newRef,{
-    name:file.name,type:uploadType,size:file.size,
-    chunkCount:chunks.length,mimePrefix,
-    createdAt:Date.now(),folderId:currentFolderId||null,fav:false
-  });
-
-  // Each chunk stored under separate /chunks/ path — NOT inside /files/
-  // This means the file list listener only downloads metadata, not megabytes
-  for(let i=0;i<chunks.length;i++){
-    await set(ref(db,`users/${uid()}/chunks/${fileId}/${i}`),chunks[i]);
-    fill.style.width=(88+((i+1)/chunks.length)*11)+'%';
-    lbl.textContent=`Saving chunk ${i+1}/${chunks.length}…`;
-    await new Promise(r=>setTimeout(r,0));
-  }
+  try{
+    await FolioPlan.storeFile({name:file.name,type:uploadType,size:file.size,folderId:currentFolderId||null},base64,(i,n)=>{
+      fill.style.width=(65+i/n*34)+'%';lbl.textContent=`Saving part ${i}/${n}…`;
+    });
+  }catch(e){closeUpload();toast(e.message||'Upload failed');return}
 
   fill.style.width='100%';lbl.textContent='Done!';mb.textContent='';
   pgStatus.textContent='Upload complete';
@@ -468,10 +433,7 @@ async function ctxAction(act){
       await deleteFolder(ctxTarget);
     } else {
       const id=ctxTarget;
-      await dbDel(`users/${uid()}/files/${id}`);
-      // Remove the stored contents too, so the space is really freed.
-      await Promise.all(['chunks','annotations','bookmarks'].map(k=>dbDel(`users/${uid()}/${k}/${id}`).catch(()=>{})));
-      toast('File deleted');
+      try{await FolioPlan.removeFile(id);toast('File deleted')}catch(e){toast("Couldn't delete that file")}
     }
   }
 }
@@ -1958,6 +1920,8 @@ async function importSingleFile(file,folderId){
   const ext=file.name.split('.').pop().toLowerCase();
   const type=['pdf'].includes(ext)?'pdf':'pptx';
 
+  if(!await FolioPlan.room(file.size))throw new Error('Not enough storage left');
+
   // Read file as data URL
   const base64=await new Promise((res,rej)=>{
     const r=new FileReader();
@@ -1966,30 +1930,9 @@ async function importSingleFile(file,folderId){
     r.readAsDataURL(file);
   });
 
-  // Strip prefix and chunk
-  const commaIdx=base64.indexOf(',');
-  const mimePrefix=base64.slice(0,commaIdx+1);
-  const rawB64=base64.slice(commaIdx+1);
-  const CHUNK=720000;
-  const chunks=[];
-  for(let i=0;i<rawB64.length;i+=CHUNK)chunks.push(rawB64.slice(i,i+CHUNK));
-
-  const{db,ref,set,push}=_FB;
-  const newRef=push(ref(db,`users/${uid()}/files`));
-  const fileId=newRef.key;
-
-  await set(newRef,{
-    name:file.name,type,size:file.size,
-    chunkCount:chunks.length,mimePrefix,
-    createdAt:Date.now(),folderId,fav:false
+  await FolioPlan.storeFile({name:file.name,type,size:file.size,folderId},base64,(i,n)=>{
+    document.getElementById('fi-current').textContent=`${file.name} — part ${i}/${n}`;
   });
-
-  for(let i=0;i<chunks.length;i++){
-    await set(ref(db,`users/${uid()}/chunks/${fileId}/${i}`),chunks[i]);
-    // Update progress text
-    document.getElementById('fi-current').textContent=`${file.name} — chunk ${i+1}/${chunks.length}`;
-    await new Promise(r=>setTimeout(r,0));
-  }
 }
 
 // ═══════════════════════════════════════════════════

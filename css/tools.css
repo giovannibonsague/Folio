@@ -21,5 +21,21 @@
 #line-reader .lr-band{border-top:2px solid var(--accent);border-bottom:2px solid var(--accent);transition:top .08s ease-out,height .08s ease-out}
 @media (max-width:640px){#mode-switch span{display:none}}
 @media (max-width:640px){#viewer #v-title{display:none}}
-/* On phones the panel starts under the toolbar, so its button can still close it */
-@media (max-width:768px){#viewer.listening .vsidebar.mobile-open{top:54px}}
+/* Phones: the reader sidebar slides in from the left over a dimmed page */
+#vside-shade{display:none}
+@media (max-width:768px){
+#viewer .vsidebar,#viewer .vsidebar.closed{display:flex;position:absolute;left:0;right:auto;top:0;bottom:0;width:min(320px,86vw)!important;min-width:0!important;z-index:40;border-left:0;border-right:1px solid var(--border);transform:translateX(-105%);visibility:hidden;transition:transform .3s cubic-bezier(.4,0,.2,1),visibility .3s}
+#viewer .vsidebar.mobile-open{transform:none;visibility:visible;box-shadow:var(--shadow-lg)}
+#vside-shade{display:block;position:absolute;inset:0;z-index:39;background:rgba(0,0,0,.55);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .3s}
+#vside-shade.open{opacity:1;pointer-events:auto}
+.topbar{flex-wrap:wrap;row-gap:8px;padding-top:10px;padding-bottom:10px;height:auto}
+.topbar h1{flex:1 0 100%}
+.topbar .btn{white-space:nowrap}
+}
+/* Upgrade prompt */
+#plan-modal{position:fixed;inset:0;z-index:1500;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.6);animation:fadeIn .2s}
+.plan-box{width:min(380px,100%);background:var(--bg2);border:1px solid var(--accent);border-radius:var(--r16);padding:24px;animation:popIn .3s}
+.plan-box h3{font-family:var(--serif);color:var(--accent);font-size:20px;margin-bottom:8px}
+.plan-box p{font-size:14px;line-height:1.6;color:var(--text2);margin-bottom:20px}
+.plan-box div{display:flex;gap:10px;justify-content:flex-end}
+.plan-box .btn{text-decoration:none}

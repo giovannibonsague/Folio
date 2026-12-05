@@ -1,0 +1,96 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "isAdmin": {
+          ".validate": "newData.val() === data.val()"
+        },
+        "files": {
+          "$file": {
+            "data": {
+              ".validate": "newData.val() === data.val()"
+            }
+          }
+        },
+        "chunks": {
+          "$file": {
+            ".validate": "newData.hasChildren()",
+            "$index": {
+              ".validate": "newData.isString() && newData.val().length <= 720000 && newData.val().length === newData.parent().parent().parent().parent().parent().child('storage/' + $uid + '/files/' + $file + '/' + $index).val()"
+            }
+          }
+        }
+      }
+    },
+    "messages": {
+      ".read": "auth != null",
+      "$pid": {
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || data.child('uid').val() === auth.uid || root.child('users/' + auth.uid + '/isAdmin').val() === true)",
+        "replies": {
+          "$rid": {
+            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid"
+          }
+        },
+        "poll": {
+          "options": {
+            "$option": {
+              "votes": {
+                ".write": "auth != null && data.exists() && newData.val() === data.val() + 1"
+              }
+            }
+          }
+        }
+      }
+    },
+    "dmMeta": {
+      ".read": "auth != null",
+      "$thread": {
+        ".write": "auth != null && ($thread.beginsWith(auth.uid + '_') || $thread.endsWith('_' + auth.uid))"
+      }
+    },
+    "dmMessages": {
+      "$thread": {
+        ".read": "auth != null && ($thread.beginsWith(auth.uid + '_') || $thread.endsWith('_' + auth.uid) || root.child('users/' + auth.uid + '/isAdmin').val() === true)",
+        "$message": {
+          ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid && ($thread.beginsWith(auth.uid + '_') || $thread.endsWith('_' + auth.uid))) || root.child('users/' + auth.uid + '/isAdmin').val() === true)"
+        }
+      }
+    },
+    "reports": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/isAdmin').val() === true",
+      "$report": {
+        ".write": "auth != null && ((!data.exists() && newData.exists()) || root.child('users/' + auth.uid + '/isAdmin').val() === true)"
+      }
+    },
+    "announcements": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('users/' + auth.uid + '/isAdmin').val() === true",
+      ".indexOn": "ts"
+    },
+    "entitlements": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "storage": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "files": {
+          "$file": {
+            "$index": {
+              ".write": "auth != null && auth.uid === $uid && ((!data.exists() && newData.isNumber() && newData.val() > 0 && !root.child('users/' + $uid + '/chunks/' + $file + '/' + $index).exists() && newData.parent().parent().parent().parent().parent().child('users/' + $uid + '/chunks/' + $file + '/' + $index).val().length === newData.val() && newData.parent().parent().parent().child('last').val() === $file + '/' + $index && newData.parent().parent().parent().child('bytes').val() === (root.child('storage/' + $uid + '/bytes').exists() ? root.child('storage/' + $uid + '/bytes').val() : 0) + newData.val() && newData.parent().parent().parent().child('bytes').val() <= (root.child('entitlements/' + $uid + '/limit').exists() ? root.child('entitlements/' + $uid + '/limit').val() : 55924056)) || (data.exists() && !newData.exists() && !newData.parent().parent().parent().parent().parent().child('users/' + $uid + '/chunks/' + $file + '/' + $index).exists() && newData.parent().parent().parent().child('last').val() === $file + '/' + $index && newData.parent().parent().parent().child('bytes').val() === (root.child('storage/' + $uid + '/bytes').exists() ? root.child('storage/' + $uid + '/bytes').val() : 0) - data.val()))"
+            }
+          }
+        },
+        "bytes": {
+          ".write": "auth != null && auth.uid === $uid && newData.isNumber() && newData.val() >= 0 && (newData.val() === data.val() || (!root.child('storage/' + $uid + '/files/' + newData.parent().child('last').val()).exists() && newData.parent().child('files/' + newData.parent().child('last').val()).exists() && newData.val() === (data.exists() ? data.val() : 0) + newData.parent().child('files/' + newData.parent().child('last').val()).val()) || (root.child('storage/' + $uid + '/files/' + newData.parent().child('last').val()).exists() && !newData.parent().child('files/' + newData.parent().child('last').val()).exists() && newData.val() === data.val() - root.child('storage/' + $uid + '/files/' + newData.parent().child('last').val()).val()))"
+        },
+        "last": {
+          ".write": "auth != null && auth.uid === $uid && newData.isString()"
+        }
+      }
+    }
+  }
+}
