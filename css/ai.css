@@ -45,3 +45,42 @@
 /* Phones: the toolbar scrolls sideways, so keep AI Study floating in view */
 #viewer:not(.open) #ai-btn{display:none}
 @media(max-width:768px){#ai-btn{position:fixed;right:14px;bottom:88px;z-index:600;background:var(--bg2);padding:11px 15px;box-shadow:var(--shadow-lg)}}
+/* Icons inside buttons and headings */
+.ai-btn,.ai-sel,.ai-head strong,#ai-run{display:inline-flex;align-items:center;gap:6px}
+.ai-x{display:inline-flex;align-items:center;justify-content:center;padding:4px}
+/* Chat layout: messages scroll, composer stays at the bottom */
+#ai-chatbar{display:none;gap:8px}
+#ai-panel.chat #ai-chatbar{display:flex}
+#ai-panel.chat #ai-out{order:1;flex:1 1 0;min-height:140px;overflow-y:auto;display:flex;flex-direction:column}
+#ai-panel.chat #ai-out>*{flex-shrink:0}
+#ai-panel.chat #ai-status{order:2}
+#ai-panel.chat #ai-form{order:3}
+#ai-panel.chat .ai-note{order:4;margin-top:0}
+.ai-composer{display:flex;gap:8px;align-items:flex-end}
+.ai-composer textarea{flex:1;resize:none;min-height:54px;max-height:160px;background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:10px;padding:9px 11px;font:13.5px/1.5 var(--sans);outline:none}
+.ai-composer textarea:focus{border-color:var(--accent)}
+.ai-composer .btn{justify-content:center;width:42px;height:42px;padding:0}
+.ai-hint{font-size:11px;color:var(--text3);margin-top:5px}
+.ai-msg{border-radius:12px;padding:9px 12px;overflow-wrap:anywhere}
+.ai-msg.user{align-self:flex-end;max-width:88%;background:var(--accent3);white-space:pre-wrap}
+.ai-msg.bot{align-self:stretch;background:var(--bg3)}
+.ai-msg blockquote{border-left:2px solid var(--accent);padding-left:8px;margin:0 0 6px;font-size:12px;color:var(--text2)}
+.ai-msg.failed{opacity:.55}
+.ai-msg .ai-md p:last-child{margin-bottom:0}
+.ai-save{font-size:11.5px;padding:4px 9px;margin-top:6px}
+.ai-empty{color:var(--text3);font-size:13px}
+.ai-history{display:flex;flex-direction:column;gap:8px}
+.ai-hrow{display:flex;align-items:center;gap:6px;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:4px 8px 4px 4px}
+#ai-panel .ai-hrow{background:var(--bg3)}
+.ai-hopen{flex:1;min-width:0;text-align:left;background:none;border:0;color:var(--text);padding:7px 9px;cursor:pointer;font:13.5px var(--sans)}
+.ai-hopen strong,.ai-hopen span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-hopen span{font-size:11.5px;color:var(--text3)}
+/* AI Study page */
+#ai-page{max-width:760px;display:flex;flex-direction:column;gap:12px}
+#ai-page .sec-title{margin:12px 0 0}
+.ai-page-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;font-size:13px}
+.ai-page-start{display:flex;flex-wrap:wrap;gap:10px}
+.ai-page-start .sel{flex:1;min-width:200px}
+.ai-transcript{display:flex;flex-direction:column;gap:8px;padding:10px 4px;white-space:pre-wrap;font-size:13px}
+.ai-transcript[hidden]{display:none}
+.ai-transcript .ai-msg.bot{background:var(--bg2)}

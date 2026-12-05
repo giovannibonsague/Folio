@@ -10,7 +10,7 @@ const str = { type: 'string' };
 const jsonFormat = (name, schema) => ({ type: 'json_schema', json_schema: { name, strict: true, schema } });
 
 export function buildRequest(input) {
-  const { action, text, query, count } = input;
+  const { action, text, query, history, count } = input;
   const material = `<material>\n${text}\n</material>`;
   if (action === 'generate_flashcards') return {
     system: `${BASE} Write ${count} flashcards testing the most important ideas. Fronts are short questions or terms; backs are concise answers.`,
@@ -28,8 +28,8 @@ export function buildRequest(input) {
     user: material,
   };
   return {
-    system: `${BASE} Answer the question concisely. After each claim cite its source label exactly as written, such as [Page 82] or [Slide 14]. If the material does not answer it, say so.`,
-    user: `${material}\n\nQuestion: ${query}`,
+    system: `${BASE} Answer the question concisely. After each claim cite its source label exactly as written, such as [Page 82] or [Slide 14]. If the material does not answer it, say so. The earlier conversation is only there to explain what the question refers to.`,
+    user: `${material}\n\n${history ? `<conversation>\n${history}\n</conversation>\n\n` : ''}Question: ${query}`,
   };
 }
 

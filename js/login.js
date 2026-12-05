@@ -6,7 +6,7 @@ let signingUp=false;
 function enterApp(){
   let next='';try{next=sessionStorage.getItem('folio_next')||'';sessionStorage.removeItem('folio_next')}catch(e){}
   // only ever return to one of our own pages
-  location.replace(/^(index|files|history|account|pricing)\.html(\?[\w=&%-]*)?$/.test(next)?next:'index.html');
+  location.replace(/^(index|files|history|account|pricing|ai)\.html(\?[\w=&%-]*)?$/.test(next)?next:'index.html');
 }
 onAuthStateChanged(auth,u=>{
   if(u){if(!signingUp)enterApp();return}

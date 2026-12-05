@@ -5,7 +5,7 @@ let allFiles=[],allFolders=[];
 let currentFolderId=null;
 let navCollapsed=false;
 let curPage=document.body.dataset.page;
-const PAGE_URLS={dashboard:'index.html',files:'files.html',history:'history.html',account:'account.html'};
+const PAGE_URLS={dashboard:'index.html',files:'files.html',history:'history.html',account:'account.html',ai:'ai.html'};
 let pdfDoc=null,pdfPage=1,pdfTotal=0,pdfScale=1.5,pdfDataUrl=null,pdfNativeW=0,pdfNativeH=0;
 let activeFileId=null,activeFileType=null,activeFileObj=null;
 let activeTool=null,drawColor='#ffd632',penSize=3,opacity=1;
@@ -355,7 +355,7 @@ function renderDash(){
     <div class="file-row" onclick="openFileById('${f.id}')" style="animation-delay:${i*.04}s" draggable="true" ondragstart="fileDragStart(event,'${f.id}')">
       <div class="file-icon ${f.type}">${fIcon(f.type)}</div>
       <div class="file-info"><div class="file-name">${esc(f.name)}</div><div class="file-meta">${f.type.toUpperCase()} · ${fmtDate(f.createdAt)}</div></div>
-      <button class="fav-icon icon-btn ${f.fav?'on':''}" onclick="event.stopPropagation();toggleFav('${f.id}')" style="font-size:15px;border:none" title="Favorite">★</button>
+      <button class="fav-icon icon-btn ${f.fav?'on':''}" onclick="event.stopPropagation();toggleFav('${f.id}')" style="font-size:15px;border:none" title="Favorite" aria-label="Favorite"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 2.5l1.7 3.5 3.8.55-2.75 2.68.65 3.77L8.5 11.2l-3.4 1.8.65-3.77L3 6.55l3.8-.55z"/></svg></button>
       <span class="badge badge-${f.type}">${f.type.toUpperCase()}</span>
       <div class="file-acts"><button class="icon-btn" onclick="event.stopPropagation();showCtxMenu(event,'${f.id}','file')" title="More"><svg width="14" height="14" fill="none" viewBox="0 0 14 14"><circle cx="7" cy="3" r="1" fill="currentColor"/><circle cx="7" cy="7" r="1" fill="currentColor"/><circle cx="7" cy="11" r="1" fill="currentColor"/></svg></button></div>
     </div>`).join('');
@@ -371,7 +371,7 @@ function renderFiles(){
   if(currentFolderId){
     const folder=allFolders.find(f=>f.id===currentFolderId);
     bc.innerHTML=`
-      <span style="cursor:pointer;color:var(--accent);font-weight:600" onclick="exitFolder()">← All Files</span>
+      <span style="cursor:pointer;color:var(--accent);font-weight:600" onclick="exitFolder()"><svg width="13" height="13" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 8.5H3M7.5 4L3 8.5 7.5 13"/></svg> All Files</span>
       <svg width="12" height="12" fill="none" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" stroke="var(--text3)" stroke-width="1.3"/></svg>
       <span style="color:var(--text2)">${esc(folder?.name||'Folder')}</span>`;
   } else {
@@ -412,7 +412,7 @@ function renderFiles(){
       </div>`;
     }
     return`<div class="file-card" style="animation-delay:${i*.03}s" onclick="openFileById('${item.id}')" draggable="true" ondragstart="fileDragStart(event,'${item.id}')" oncontextmenu="event.preventDefault();showCtxMenu(event,'${item.id}','file')">
-      <div class="file-card-thumb">${fThumb(item.type)}<div class="file-card-fav fav-icon ${item.fav?'on':''}" onclick="event.stopPropagation();toggleFav('${item.id}')">★</div></div>
+      <div class="file-card-thumb">${fThumb(item.type)}<div class="file-card-fav fav-icon ${item.fav?'on':''}" onclick="event.stopPropagation();toggleFav('${item.id}')"><svg width="16" height="16" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 2.5l1.7 3.5 3.8.55-2.75 2.68.65 3.77L8.5 11.2l-3.4 1.8.65-3.77L3 6.55l3.8-.55z"/></svg></div></div>
       <div class="file-card-info"><div class="file-card-name">${esc(item.name)}</div><div class="file-card-meta">${item.type.toUpperCase()} · ${fmtDate(item.createdAt)}</div><span class="badge badge-${item.type}" style="margin-top:5px">${item.type.toUpperCase()}</span></div>
     </div>`;
   }).join('');
@@ -1376,7 +1376,7 @@ function renderAnnoList(){
   // Show annotations for current page
   const layer=activeFileType==='pptx'?document.getElementById('pptx-anno-layer'):(pageCanvases[pdfPage]?.annoLayer);
   if(!layer||!layer.children.length){list.innerHTML='<div style="font-size:12px;color:var(--text3);padding:4px 0">None on this page</div>';return}
-  list.innerHTML=[...layer.children].map((el,i)=>`<div class="anno-item"><span>${el.contentEditable==='true'?'T ':'▣ '}${el.contentEditable==='true'?(el.textContent.slice(0,16)||'text'):'element'} ${i+1}</span><button class="icon-btn" style="width:22px;height:22px" onclick="removeAnno(${i})">✕</button></div>`).join('');
+  list.innerHTML=[...layer.children].map((el,i)=>`<div class="anno-item"><span>${el.contentEditable==='true'?'<svg width="12" height="12" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5V3.5h10V5M8.5 3.5v10M6.5 13.5h4"/></svg> ':'<svg width="12" height="12" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5h10v10h-10z"/></svg> '}${el.contentEditable==='true'?(el.textContent.slice(0,16)||'text'):'element'} ${i+1}</span><button class="icon-btn" style="width:22px;height:22px" onclick="removeAnno(${i})" aria-label="Remove"><svg width="13" height="13" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l9 9M13 4l-9 9"/></svg></button></div>`).join('');
 }
 function removeAnno(i){
   const layer=activeFileType==='pptx'?document.getElementById('pptx-anno-layer'):(pageCanvases[pdfPage]?.annoLayer);
@@ -2062,7 +2062,7 @@ function renderBookmarks(){
         <div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.label)}</div>
         <div style="font-size:11px;color:var(--text3)">Page ${b.page}</div>
       </div>
-      <button class="bm-del" onclick="event.stopPropagation();deleteBookmark('${b.id}')">✕</button>
+      <button class="bm-del" onclick="event.stopPropagation();deleteBookmark('${b.id}')" aria-label="Remove"><svg width="13" height="13" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l9 9M13 4l-9 9"/></svg></button>
     </div>`).join('');
 }
 async function deleteBookmark(id){
@@ -2562,7 +2562,7 @@ document.addEventListener('keydown',e=>{
     if(isFullscreen){toggleFullscreen();return}
     closeViewer();return;
   }
-  if(e.target.tagName==='INPUT'||e.target.contentEditable==='true')return;
+  if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)||e.target.contentEditable==='true')return;
   if(e.key==='ArrowRight'||e.key==='ArrowDown'||e.key==='PageDown')nextPg();
   else if(e.key==='ArrowLeft'||e.key==='ArrowUp'||e.key==='PageUp')prevPg();
   else if(e.key==='+'||e.key==='=')changeZoom(10);
@@ -2630,7 +2630,7 @@ function showSelectionToolbar(sel){
       <button onclick="doTextHighlight()" style="background:rgba(255,220,50,.2);border:1px solid rgba(255,220,50,.5);color:#ffd632;border-radius:6px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer">Highlight</button>
       <button onclick="saveAsQuote()" style="background:var(--accent3);border:1px solid var(--accent);color:var(--accent);border-radius:6px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer">Quote</button>
       <button onclick="addToNotes()" style="background:var(--bg3);border:1px solid var(--border2);color:var(--text2);border-radius:6px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer">Note</button>
-      <button onclick="dismissSelToolbar()" style="background:none;border:none;color:var(--text3);cursor:pointer;padding:4px;font-size:16px">✕</button>`;
+      <button onclick="dismissSelToolbar()" style="background:none;border:none;color:var(--text3);cursor:pointer;padding:4px;font-size:16px" aria-label="Remove"><svg width="13" height="13" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l9 9M13 4l-9 9"/></svg></button>`;
     document.body.appendChild(tb);
   }
   // Position near selection
@@ -2719,7 +2719,7 @@ function renderNotesList(){
     <div class="note-card${n.type==='quote'?' note-quote':''}" onclick="openNote('${n.id}')">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
         <div style="font-size:11px;font-weight:600;color:${n.type==='quote'?'var(--accent)':'var(--text3)'};text-transform:uppercase;letter-spacing:.8px">${n.type==='quote'?'Quote':'Note'}${n.fileName?' · '+esc(n.fileName.replace(/\.(pdf|pptx)$/i,'')):''}${n.page?' · p.'+n.page:''}</div>
-        <button onclick="event.stopPropagation();deleteNote('${n.id}')" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:14px;line-height:1">✕</button>
+        <button onclick="event.stopPropagation();deleteNote('${n.id}')" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:14px;line-height:1" aria-label="Remove"><svg width="13" height="13" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l9 9M13 4l-9 9"/></svg></button>
       </div>
       ${n.title?`<div style="font-size:13.5px;font-weight:600;color:var(--text);margin-bottom:4px">${esc(n.title)}</div>`:''}
       <div style="font-size:13px;color:var(--text2);line-height:1.6;${n.type==='quote'?"font-style:italic;border-left:2px solid var(--accent);padding-left:10px;":''}">${esc((n.text||n.body||'').slice(0,180))}${(n.text||n.body||'').length>180?'…':''}</div>

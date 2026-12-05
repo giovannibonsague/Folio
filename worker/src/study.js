@@ -8,10 +8,10 @@ const CACHED = ['generate_flashcards', 'summarize_section'];
 const invalid = message => new ApiError(400, 'invalid_request', message);
 
 function readInput(body, acct) {
-  const { action, documentId, contextText, userQuery, targetCount, chunks } = body || {};
+  const { action, documentId, contextText, userQuery, targetCount, chunks, history } = body || {};
   if (!ACTIONS.includes(action)) throw invalid('Unknown action.');
   if (typeof documentId !== 'string' || !documentId || documentId.length > 128) throw invalid('Missing document.');
-  const input = { action, documentId, query: '', count: 0, truncated: false, labels: new Set() };
+  const input = { action, documentId, query: '', history: '', count: 0, truncated: false, labels: new Set() };
   if (action === 'chat_document') {
     if (!acct.plan.chat) throw new ApiError(402, 'upgrade_required', 'Chat and Explain are included with Pro and Ultra.', { upgrade: upgradeFor(acct.tier) });
     input.query = String(userQuery || '').trim().slice(0, 1000);
@@ -28,6 +28,11 @@ function readInput(body, acct) {
     }
     if (!text) throw invalid('No readable text was found for this question.');
     input.text = text.trim();
+    // A few recent turns, tightly capped, so follow-up questions make sense.
+    input.history = (Array.isArray(history) ? history.slice(-6) : [])
+      .filter(m => (m?.role === 'user' || m?.role === 'ai') && typeof m.text === 'string' && m.text.trim())
+      .map(m => `${m.role === 'user' ? 'Reader' : 'Assistant'}: ${m.text.trim().slice(0, 600)}`)
+      .join('\n').slice(-3000);
   } else {
     const text = String(contextText || '').trim();
     if (text.length < 40) throw invalid('Not enough text to work with. Pick a longer section.');

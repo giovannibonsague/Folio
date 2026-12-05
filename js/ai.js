@@ -12,6 +12,18 @@ const ACTIONS = {
 let usage = null, action = 'summarize_section', selection = '', busy = false, session = 0;
 
 const $ = id => document.getElementById(id);
+const svg = (d, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICON = {
+  spark: 'M7 3.5L8.5 8l4.5 1.5L8.5 11 7 15.5 5.5 11 1 9.5 5.5 8zM13.5 1.5v4M11.5 3.5h4',
+  close: 'M4 4l9 9M13 4l-9 9',
+  send: 'M2.5 8.5l12-6-4 12-2.5-4.5zM8 10l6.5-7.5',
+};
+// Static markup only: never pass user or AI text through this.
+function icon(name, size) {
+  const t = document.createElement('template');
+  t.innerHTML = svg(ICON[name], size);
+  return t.content.firstChild;
+}
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) k === 'class' ? e.className = v : k.startsWith('on') ? e[k] = v : e.setAttribute(k, v);
@@ -91,17 +103,19 @@ function build() {
     menu.style.top = r.bottom + 6 + 'px';
     menu.style.left = Math.max(8, Math.min(r.left, innerWidth - 220)) + 'px';
     menu.classList.toggle('open');
-  } }, '✨ AI Study');
+    // The phone button floats near the bottom, so open the menu above it.
+    if (r.bottom + 6 + menu.offsetHeight > innerHeight) menu.style.top = Math.max(8, r.top - menu.offsetHeight - 6) + 'px';
+  } }, icon('spark', 14), 'AI Study');
   const share = document.querySelector('#viewer [onclick="openShareModal()"]');
   share.parentNode.insertBefore(trigger, share);
   document.addEventListener('click', () => menu.classList.remove('open'));
 
   const panel = h('aside', { id: 'ai-panel', 'aria-label': 'AI Study' },
-    h('div', { class: 'ai-head' }, h('strong', {}, '✨ AI Study'), h('button', { class: 'ai-x', 'aria-label': 'Close', onclick: close }, '✕')),
+    h('div', { class: 'ai-head' }, h('strong', {}, icon('spark'), 'AI Study'), h('button', { class: 'ai-x', 'aria-label': 'Close', onclick: close }, icon('close'))),
     h('div', { class: 'ai-meter' }, h('div', { id: 'ai-meter-text' }), h('div', { class: 'ai-bar' }, h('i', { id: 'ai-meter-fill' })),
       h('a', { id: 'ai-upgrade', href: 'pricing.html' }, 'Upgrade for more credits')),
     h('div', { class: 'ai-tabs' }, ...Object.entries(ACTIONS).map(([k, a]) => h('button', { 'data-a': k, onclick: () => open(k) }, a.label))),
-    h('div', { id: 'ai-form' }), h('div', { id: 'ai-status', role: 'status' }), h('div', { id: 'ai-out' }),
+    h('div', { id: 'ai-chatbar' }), h('div', { id: 'ai-form' }), h('div', { id: 'ai-status', role: 'status' }), h('div', { id: 'ai-out' }),
     h('p', { class: 'ai-note' }, 'The text you pick is sent to OpenAI to create the answer. AI can be wrong, so check important facts.'));
   const quiz = h('div', { id: 'ai-quiz', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Practice quiz' }, h('div', { class: 'ai-quiz-box' }));
   document.body.append(menu, panel, quiz);
@@ -109,6 +123,7 @@ function build() {
 
 function setUsage(u) {
   usage = u;
+  if (!$('ai-meter-text')) return;
   $('ai-meter-text').textContent = `${u.used} / ${u.limit} AI credits used · ${u.tier[0].toUpperCase() + u.tier.slice(1)}`;
   $('ai-meter-fill').style.width = Math.min(100, u.used / u.limit * 100) + '%';
   $('ai-upgrade').style.display = u.upgrade ? '' : 'none';
@@ -118,7 +133,8 @@ function showError(e) {
   status('');
   const box = h('div', { class: 'ai-error' }, h('p', {}, e.message));
   if (e.upgrade) box.append(h('a', { class: 'btn btn-primary', href: e.upgrade.url }, `See ${e.upgrade.tier === 'pro' ? 'Pro' : 'Ultra'}`));
-  $('ai-out').replaceChildren(box);
+  if (action === 'chat_document') { $('ai-out').append(box); scrollChat(); }
+  else $('ai-out').replaceChildren(box);
 }
 function close() { $('ai-panel').classList.remove('open'); $('ai-quiz').classList.remove('open'); }
 
@@ -130,10 +146,18 @@ async function open(name, opts = {}) {
   $('ai-panel').classList.add('open');
   document.querySelectorAll('.ai-tabs button').forEach(b => b.classList.toggle('active', b.dataset.a === name));
   $('ai-out').replaceChildren(); status('');
+  const chatting = name === 'chat_document';
+  $('ai-panel').classList.toggle('chat', chatting);
+  $('ai-chatbar').replaceChildren();
   await buildForm(mine);
   if (mine !== session) return;
+  if (chatting) {
+    try { await showChat(mine, opts); } catch { toast("Couldn't load chat history"); }
+    if (mine !== session) return;
+  }
   if (!usage) { try { setUsage(await api('/api/ai/usage')); } catch (e) { showError(e); } }
   if (opts.run) run();
+  else if (chatting) $('ai-q').focus();
 }
 
 const field = (label, control) => h('label', { class: 'ai-field' }, h('span', {}, label), control);
@@ -142,7 +166,15 @@ const option = (value, text) => h('option', { value }, text);
 async function buildForm(mine) {
   const form = h('div');
   if (action === 'chat_document') {
-    form.append(field('Question', h('textarea', { id: 'ai-q', rows: '3', maxlength: '1000', placeholder: 'Ask about this document' })));
+    const box = h('textarea', { id: 'ai-q', rows: '2', maxlength: '1000', placeholder: 'Ask about this document', 'aria-label': 'Your question', onkeydown: e => {
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      run();
+    } });
+    const send = h('button', { id: 'ai-run', class: 'btn btn-primary', 'aria-label': 'Send', title: 'Send', onclick: run }, icon('send'));
+    form.append(h('div', { class: 'ai-composer' }, box, send), h('div', { class: 'ai-hint' }, 'Enter to send, Shift+Enter for a new line'));
+    if (mine === session) $('ai-form').replaceChildren(form);
+    return;
   } else {
     const scope = h('select', { id: 'ai-scope' });
     if (selection) scope.append(option('selection', 'Selected text'));
@@ -187,6 +219,7 @@ async function gatherText() {
 }
 
 async function run() {
+  if (action === 'chat_document') return sendChat();
   if (busy) return;
   busy = true;
   const mine = session, doing = action, documentId = activeFileId, fileName = activeFileObj?.name || '';
@@ -195,19 +228,8 @@ async function run() {
   try {
     if (!API) await api('');
     const body = { action: doing, documentId };
-    if (doing === 'chat_document') {
-      body.userQuery = $('ai-q').value.trim();
-      if (!body.userQuery) throw new Error('Type a question first.');
-      if (!usage) setUsage(await api('/api/ai/usage'));
-      if (!usage.chat) throw Object.assign(new Error('Chat and Explain are included with Pro and Ultra.'), { upgrade: usage.upgrade });
-      const max = usage.tier === 'ultra' ? 23000 : 11000;
-      const picked = selection ? [{ n: current(), text: selection }] : AIText.search(await documentChunks(), body.userQuery, max);
-      if (!picked.length) throw new Error('No readable text found. Scanned pages have no text to read.');
-      body.chunks = picked.map(c => ({ [isSlides() ? 'slide' : 'page']: c.n, text: c.text }));
-    } else {
-      body.contextText = (await gatherText()).slice(0, MAX + 1);
-      if (body.contextText.length < 40) throw new Error('Not enough readable text there. Try a longer section.');
-    }
+    body.contextText = (await gatherText()).slice(0, MAX + 1);
+    if (body.contextText.length < 40) throw new Error('Not enough readable text there. Try a longer section.');
     if (doing === 'generate_flashcards') {
       body.targetCount = +$('ai-count').value;
       if ($('ai-deck').value) body.deckId = $('ai-deck').value;
@@ -220,7 +242,7 @@ async function run() {
     status([res.cached ? 'Saved answer, no credit used.' : '', res.truncated ? 'Long selection: only the first part was used.' : ''].join(' ').trim());
     if (doing === 'generate_flashcards') showCards(res);
     else if (doing === 'generate_quiz') showQuiz(res.result);
-    else showText(res.result, doing, { documentId, fileName, question: body.userQuery });
+    else showText(res.result, doing, { documentId, fileName });
   } catch (e) {
     if (mine === session) showError(e);
   } finally {
@@ -229,7 +251,7 @@ async function run() {
   }
 }
 
-function showText(markdown, doing, meta) {
+function answerView(markdown, title, meta) {
   const view = h('div', { class: 'ai-md' });
   AIText.renderMarkdown(view, markdown);
   // Citations become jump buttons.
@@ -242,15 +264,135 @@ function showText(markdown, doing, meta) {
       return m ? h('button', { class: 'ai-cite', onclick: () => jumpPage(+m[1]) }, p) : p;
     }));
   });
-  const save = h('button', { class: 'btn btn-ghost', onclick: async () => {
+  const save = h('button', { class: 'btn btn-ghost ai-save', onclick: async () => {
     save.disabled = true;
     try {
-      const title = (doing === 'summarize_section' ? 'Summary: ' + meta.fileName : meta.question).slice(0, 120);
-      await dbPush(`users/${uid()}/notes`, { title, body: markdown, text: markdown, fileId: meta.documentId, fileName: meta.fileName, page: null, type: 'note', createdAt: Date.now() });
+      await dbPush(`users/${uid()}/notes`, { title: title.slice(0, 120), body: markdown, text: markdown, fileId: meta.documentId, fileName: meta.fileName, page: null, type: 'note', createdAt: Date.now() });
       save.textContent = 'Saved to Notes';
     } catch { save.disabled = false; toast("Couldn't save the note"); }
   } }, 'Save to Notes');
-  $('ai-out').replaceChildren(view, save);
+  return [view, save];
+}
+
+function showText(markdown, doing, meta) {
+  $('ai-out').replaceChildren(...answerView(markdown, 'Summary: ' + meta.fileName, meta));
+}
+
+// ── Chat, with history saved to the signed-in account ──
+let chat = null; // { id, documentId, fileName, title, createdAt, updatedAt, messages }
+const chatPath = id => `users/${uid()}/aiChats${id ? '/' + id : ''}`;
+const blankChat = () => ({ id: null, documentId: activeFileId, fileName: activeFileObj?.name || '', title: '', createdAt: Date.now(), updatedAt: Date.now(), messages: [] });
+async function savedChats() {
+  const data = await dbGet(chatPath()) || {};
+  return Object.entries(data).map(([id, c]) => ({ ...c, id, messages: Object.values(c.messages || {}) }))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+async function saveChat(c) {
+  const { id, ...data } = c;
+  try {
+    if (id) await dbSet(chatPath(id), data);
+    else c.id = await dbPush(chatPath(), data);
+  } catch { toast("Couldn't save chat history"); }
+}
+const when = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+async function showChat(mine, opts) {
+  const documentId = activeFileId;
+  if (opts.fresh) chat = blankChat();
+  else if (opts.chatId || chat?.documentId !== documentId) {
+    chat = blankChat(); // usable straight away, even if loading fails
+    const mineChats = (await savedChats()).filter(c => c.documentId === documentId);
+    if (mine !== session) return;
+    const found = opts.chatId ? mineChats.find(c => c.id === opts.chatId) : mineChats[0];
+    if (found) chat = found;
+  }
+  renderChatBar();
+  renderChat();
+}
+function renderChatBar() {
+  $('ai-chatbar').replaceChildren(
+    h('button', { class: 'btn btn-ghost', onclick: () => { if (busy) return; chat = blankChat(); status(''); renderChat(); $('ai-q').focus(); } }, 'New chat'),
+    h('button', { class: 'btn btn-ghost', onclick: () => showHistory().catch(() => toast("Couldn't load chat history")) }, 'History'));
+}
+async function showHistory() {
+  const mine = session, documentId = activeFileId;
+  const list = (await savedChats()).filter(c => c.documentId === documentId);
+  if (mine !== session || action !== 'chat_document') return;
+  $('ai-out').replaceChildren(h('div', { class: 'ai-history' },
+    ...(list.length ? list.map(c => h('div', { class: 'ai-hrow' },
+      h('button', { class: 'ai-hopen', onclick: () => { chat = c; renderChat(); } }, h('strong', {}, c.title || 'Chat'), h('span', {}, when(c.updatedAt))),
+      h('button', { class: 'ai-x', 'aria-label': 'Delete chat', title: 'Delete chat', onclick: async () => {
+        if (!confirm('Delete this chat?')) return;
+        try {
+          await dbDel(chatPath(c.id));
+          if (chat?.id === c.id) chat = blankChat();
+          await showHistory();
+        } catch { toast("Couldn't delete the chat"); }
+      } }, icon('close', 13)))) : [h('p', { class: 'ai-empty' }, 'No saved chats for this document yet.')]),
+    h('button', { class: 'btn btn-ghost', onclick: renderChat }, 'Back to chat')));
+}
+function bubble(m) {
+  if (m.role === 'user') return h('div', { class: 'ai-msg user' }, m.quote ? h('blockquote', {}, m.quote) : null, h('div', {}, m.text));
+  const asked = chat.messages[chat.messages.indexOf(m) - 1]?.text || 'AI answer';
+  return h('div', { class: 'ai-msg bot' }, ...answerView(m.text, asked, { documentId: chat.documentId, fileName: chat.fileName }));
+}
+function scrollChat() { const out = $('ai-out'); out.scrollTop = out.scrollHeight; }
+function renderChat() {
+  if (action !== 'chat_document') return;
+  $('ai-out').replaceChildren(...(chat.messages.length ? chat.messages.map(bubble)
+    : [h('p', { class: 'ai-empty' }, 'Ask anything about this document. Your chats are saved to your account.')]));
+  scrollChat();
+}
+
+async function sendChat() {
+  const box = $('ai-q'), question = box?.value.trim();
+  if (busy) return;
+  if (!question) return box?.focus();
+  busy = true;
+  const mine = session, target = chat, documentId = activeFileId, quote = selection;
+  const showing = () => mine === session && chat === target;
+  const btn = $('ai-run'); btn.disabled = true;
+  box.value = '';
+  renderChat();
+  $('ai-out').querySelector('.ai-empty')?.remove();
+  $('ai-out').append(h('div', { class: 'ai-msg user pending' }, h('div', {}, question)));
+  scrollChat();
+  status('Thinking…');
+  try {
+    if (!API) await api('');
+    // Check again before refusing, in case the plan changed since the page loaded.
+    if (!usage?.chat) setUsage(await api('/api/ai/usage'));
+    if (!usage.chat) throw Object.assign(new Error('Chat and Explain are included with Pro and Ultra.'), { upgrade: usage.upgrade });
+    const max = usage.tier === 'ultra' ? 23000 : 11000;
+    // A follow-up like "what about her?" needs the previous question to find the right pages.
+    const previous = [...target.messages].reverse().find(m => m.role === 'user')?.text || '';
+    const picked = quote ? [{ n: current(), text: quote }] : AIText.search(await documentChunks(), `${question} ${previous}`, max);
+    if (!picked.length) throw new Error('No readable text found. Scanned pages have no text to read.');
+    if (activeFileId !== documentId) return;
+    status('Thinking…');
+    const res = await api('/api/ai/study', { body: {
+      action: 'chat_document', documentId, userQuery: question,
+      history: target.messages.slice(-6).map(m => ({ role: m.role, text: m.text.slice(0, 600) })),
+      chunks: picked.map(c => ({ [isSlides() ? 'slide' : 'page']: c.n, text: c.text })),
+    } });
+    target.messages.push({ role: 'user', text: question, ...(quote ? { quote: quote.slice(0, 300) } : {}) }, { role: 'ai', text: res.result });
+    target.messages.splice(0, Math.max(0, target.messages.length - 100));
+    target.title ||= question.slice(0, 80);
+    target.updatedAt = Date.now();
+    selection = '';
+    if (showing()) { status(''); renderChat(); }
+    await saveChat(target);
+  } catch (e) {
+    if (showing()) {
+      $('ai-out').querySelector('.pending')?.classList.add('failed');
+      if (!box.value) box.value = question;
+      showError(e);
+    }
+  } finally {
+    busy = false;
+    if ($('ai-run')) $('ai-run').disabled = false;
+    if ($('ai-status').textContent === 'Thinking…') status('');
+  }
 }
 
 function showCards(res) {
@@ -267,7 +409,7 @@ function showCards(res) {
 function showQuiz(questions) {
   const box = document.querySelector('.ai-quiz-box');
   let i = 0, score = 0;
-  const shut = h('button', { class: 'ai-x', 'aria-label': 'Close quiz', onclick: () => $('ai-quiz').classList.remove('open') }, '✕');
+  const shut = h('button', { class: 'ai-x', 'aria-label': 'Close quiz', onclick: () => $('ai-quiz').classList.remove('open') }, icon('close'));
   function step() {
     if (i >= questions.length) {
       box.replaceChildren(shut, h('h3', {}, `You scored ${score} of ${questions.length}`),
@@ -305,15 +447,16 @@ showSelectionToolbar = function (sel) {
       dismissSelToolbar();
       open(name, { selection: text, ...extra });
     };
-    const cards = h('button', { class: 'ai-sel', onclick: pick('generate_flashcards') }, '✨ Flashcards');
+    const cards = h('button', { class: 'ai-sel', onclick: pick('generate_flashcards') }, icon('spark', 12), 'Flashcards');
     const explain = h('button', { class: 'ai-sel', onclick: async () => {
       const text = selectedTextRange;
       if (!text) return;
       dismissSelToolbar();
       await open('chat_document', { selection: text });
+      if (!$('ai-q')) return;
       $('ai-q').value = 'Explain this in simple terms.';
       run();
-    } }, '✨ Explain');
+    } }, icon('spark', 12), 'Explain');
     tb.insertBefore(cards, tb.lastElementChild);
     tb.insertBefore(explain, tb.lastElementChild);
   }
@@ -322,7 +465,7 @@ showSelectionToolbar = function (sel) {
 };
 
 const originalClose = closeViewer;
-closeViewer = function () { session++; close(); originalClose(); };
+closeViewer = function () { session++; close(); originalClose(); redrawAIPage?.(); };
 
 // ── Cloud flashcard decks (only once the backend is configured) ──
 let deckChoice = null, deckId = null;
@@ -398,5 +541,83 @@ if (API) {
   fcAddFromSelection = q => { $('fc-new-q').value = q.slice(0, 500); setTimeout(() => $('fc-new-a').focus(), 100); };
 }
 
+// ── AI Study page (sidebar) ──
+function openWhenLoaded(documentId, opts) {
+  openFileById(documentId).then(() => {
+    // The viewer fills in the open document asynchronously.
+    let tries = 0;
+    const timer = setInterval(() => {
+      const ready = activeFileId === documentId && total() > 0;
+      if (ready) { clearInterval(timer); open('chat_document', opts); }
+      else if (++tries > 100) clearInterval(timer);
+    }, 150);
+  }).catch(() => toast("Couldn't open that file"));
+}
+async function renderAIPage() {
+  const root = $('ai-page');
+  if (!root || !window._CU) return;
+  const meter = h('div', { class: 'ai-page-card ai-meter' }, 'Checking your AI credits…');
+  api('/api/ai/usage').then(u => {
+    setUsage(u);
+    const fill = h('i'); fill.style.width = Math.min(100, u.used / u.limit * 100) + '%';
+    meter.replaceChildren(h('div', {}, `${u.used} / ${u.limit} AI credits used · ${u.tier[0].toUpperCase() + u.tier.slice(1)}`),
+      h('div', { class: 'ai-bar' }, fill), ...(u.upgrade ? [h('a', { href: 'pricing.html' }, 'Upgrade for more credits')] : []));
+  }).catch(e => { meter.textContent = e.message; });
+
+  const pick = h('select', { id: 'ai-page-file', class: 'sel', 'aria-label': 'Document' });
+  const start = h('button', { class: 'btn btn-primary', onclick: () => {
+    if (!pick.value) return;
+    chat = null;
+    openWhenLoaded(pick.value, { fresh: true });
+  } }, icon('spark', 14), 'New chat');
+  const list = h('div', { class: 'ai-history' }, h('p', { class: 'ai-empty' }, 'Loading your chats…'));
+  root.replaceChildren(meter,
+    h('div', { class: 'sec-title' }, 'Chat with a document'),
+    h('div', { class: 'ai-page-start' }, pick, start),
+    h('div', { class: 'sec-title' }, 'Chat history'), list);
+
+  const fillFiles = () => {
+    const before = pick.value;
+    pick.replaceChildren(...(allFiles.length ? allFiles.map(f => option(f.id, f.name)) : [option('', 'Add a PDF or PPTX first')]));
+    if (before) pick.value = before;
+    start.disabled = !allFiles.length;
+  };
+  fillFiles();
+  const ref = _FB.ref(_FB.db, `users/${uid()}/files`);
+  const files = new Promise(done => _FB.onValue(ref, () => setTimeout(() => { fillFiles(); done(); })));
+
+  async function draw() {
+    let chats;
+    try { chats = await savedChats(); } catch { list.replaceChildren(h('p', { class: 'ai-empty' }, "Couldn't load your chats.")); return; }
+    await files;
+    list.replaceChildren(...(chats.length ? chats.map(c => {
+      const exists = allFiles.some(f => f.id === c.documentId);
+      const transcript = h('div', { class: 'ai-transcript' });
+      transcript.hidden = true;
+      return h('div', {}, h('div', { class: 'ai-hrow' },
+        h('button', { class: 'ai-hopen', onclick: () => {
+          if (exists) return openWhenLoaded(c.documentId, { chatId: c.id });
+          if (!transcript.childNodes.length) transcript.append(...c.messages.map(m => h('div', { class: `ai-msg ${m.role === 'user' ? 'user' : 'bot'}` }, m.text)));
+          transcript.hidden = !transcript.hidden;
+        } }, h('strong', {}, c.title || 'Chat'), h('span', {}, `${c.fileName}${exists ? '' : ' (file deleted)'} · ${when(c.updatedAt)}`)),
+        h('button', { class: 'ai-x', 'aria-label': 'Delete chat', title: 'Delete chat', onclick: async () => {
+          if (!confirm('Delete this chat?')) return;
+          try { await dbDel(chatPath(c.id)); if (chat?.id === c.id) chat = null; await draw(); } catch { toast("Couldn't delete the chat"); }
+        } }, icon('close', 13))), transcript);
+    }) : [h('p', { class: 'ai-empty' }, 'No chats yet. Pick a document above and ask it a question.')]));
+  }
+  await draw();
+  redrawAIPage = draw;
+}
+let redrawAIPage = null;
+
 build();
+if ($('ai-page')) {
+  // Firebase loads as a module, so wait for the sign-in check before reading data.
+  const wait = setInterval(() => {
+    if (!window._CU) return;
+    clearInterval(wait);
+    renderAIPage();
+  }, 100);
+}
 })();
