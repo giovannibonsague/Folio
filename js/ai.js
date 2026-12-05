@@ -1,4 +1,4 @@
-// AI Study: toolbar menu, side panel, quiz window and cloud flashcard decks.
+// AI Study: sidebar page, side panel, quiz window and cloud flashcard decks.
 // Loaded after app.js and shares its globals (activeFileId, pdfDoc, pptxTexts, ...).
 (() => {
 const API = (window.FOLIO_AI_API || '').replace(/\/$/, '');
@@ -10,12 +10,14 @@ const ACTIONS = {
   chat_document: { label: 'Chat with document', run: 'Ask' },
 };
 let usage = null, action = 'summarize_section', selection = '', busy = false, session = 0;
+let attached = { documentId: null, list: [] }; // highlighted passages to ask about
 
 const $ = id => document.getElementById(id);
 const svg = (d, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const ICON = {
   spark: 'M7 3.5L8.5 8l4.5 1.5L8.5 11 7 15.5 5.5 11 1 9.5 5.5 8zM13.5 1.5v4M11.5 3.5h4',
   close: 'M4 4l9 9M13 4l-9 9',
+  mark: 'M3 14.5h11M5 11l-.5-3 7-6 3.5 3.5-6 6.5z',
   send: 'M2.5 8.5l12-6-4 12-2.5-4.5zM8 10l6.5-7.5',
 };
 // Static markup only: never pass user or AI text through this.
@@ -95,20 +97,9 @@ async function documentChunks() {
 
 // ── Panel ──
 function build() {
-  const menu = h('div', { id: 'ai-menu', role: 'menu' },
-    ...Object.entries(ACTIONS).map(([k, a]) => h('button', { role: 'menuitem', onclick: () => open(k) }, a.label)));
-  const trigger = h('button', { id: 'ai-btn', class: 'ai-btn', 'aria-haspopup': 'menu', onclick: e => {
-    e.stopPropagation();
-    const r = trigger.getBoundingClientRect();
-    menu.style.top = r.bottom + 6 + 'px';
-    menu.style.left = Math.max(8, Math.min(r.left, innerWidth - 220)) + 'px';
-    menu.classList.toggle('open');
-    // The phone button floats near the bottom, so open the menu above it.
-    if (r.bottom + 6 + menu.offsetHeight > innerHeight) menu.style.top = Math.max(8, r.top - menu.offsetHeight - 6) + 'px';
-  } }, icon('spark', 14), 'AI Study');
+  const trigger = h('button', { id: 'ai-btn', class: 'ai-btn', onclick: () => open('chat_document') }, icon('spark', 14), 'AI Study');
   const share = document.querySelector('#viewer [onclick="openShareModal()"]');
   share.parentNode.insertBefore(trigger, share);
-  document.addEventListener('click', () => menu.classList.remove('open'));
 
   const panel = h('aside', { id: 'ai-panel', 'aria-label': 'AI Study' },
     h('div', { class: 'ai-head' }, h('strong', {}, icon('spark'), 'AI Study'), h('button', { class: 'ai-x', 'aria-label': 'Close', onclick: close }, icon('close'))),
@@ -118,11 +109,13 @@ function build() {
     h('div', { id: 'ai-chatbar' }), h('div', { id: 'ai-form' }), h('div', { id: 'ai-status', role: 'status' }), h('div', { id: 'ai-out' }),
     h('p', { class: 'ai-note' }, 'The text you pick is sent to OpenAI to create the answer. AI can be wrong, so check important facts.'));
   const quiz = h('div', { id: 'ai-quiz', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Practice quiz' }, h('div', { class: 'ai-quiz-box' }));
-  document.body.append(menu, panel, quiz);
+  document.body.append(panel, quiz);
 }
 
 function setUsage(u) {
   usage = u;
+  window.folioTier = u.tier;
+  updateStorage();
   if (!$('ai-meter-text')) return;
   $('ai-meter-text').textContent = `${u.used} / ${u.limit} AI credits used · ${u.tier[0].toUpperCase() + u.tier.slice(1)}`;
   $('ai-meter-fill').style.width = Math.min(100, u.used / u.limit * 100) + '%';
@@ -160,7 +153,19 @@ async function open(name, opts = {}) {
   else if (chatting) $('ai-q').focus();
 }
 
-const field = (label, control) => h('label', { class: 'ai-field' }, h('span', {}, label), control);
+const field = (label, control) => h(control.tagName === 'SELECT' ? 'div' : 'label', { class: 'ai-field' }, h('span', {}, label), control.tagName === 'SELECT' ? chips(control) : control);
+// Shows a list of choices as buttons. The hidden select still holds the value.
+function chips(select) {
+  const row = h('div', { class: 'ai-chips', role: 'group' });
+  select.classList.add('ai-hidden');
+  select.sync = () => row.replaceChildren(...[...select.options].map(o => h('button', { type: 'button', class: o.value === select.value ? 'active' : '', title: o.textContent, onclick: () => {
+    select.value = o.value;
+    select.onchange?.();
+    select.sync();
+  } }, o.textContent)));
+  select.sync();
+  return h('div', {}, select, row);
+}
 const option = (value, text) => h('option', { value }, text);
 
 async function buildForm(mine) {
@@ -172,8 +177,8 @@ async function buildForm(mine) {
       run();
     } });
     const send = h('button', { id: 'ai-run', class: 'btn btn-primary', 'aria-label': 'Send', title: 'Send', onclick: run }, icon('send'));
-    form.append(h('div', { class: 'ai-composer' }, box, send), h('div', { class: 'ai-hint' }, 'Enter to send, Shift+Enter for a new line'));
-    if (mine === session) $('ai-form').replaceChildren(form);
+    form.append(h('div', { id: 'ai-attach', class: 'ai-attach' }), h('div', { class: 'ai-composer' }, box, send), h('div', { class: 'ai-hint' }, 'Enter to send, Shift+Enter for a new line'));
+    if (mine === session) { $('ai-form').replaceChildren(form); drawAttached(); }
     return;
   } else {
     const scope = h('select', { id: 'ai-scope' });
@@ -197,11 +202,13 @@ async function buildForm(mine) {
     deck.onchange = () => { nameField.style.display = deck.value ? 'none' : ''; };
     form.append(field('Save to', deck), nameField,
       field('Cards', h('select', { id: 'ai-count' }, ...[3, 5, 8, 10].map(n => option(String(n), String(n))))));
-    form.querySelector('#ai-count').value = '5';
+    const cardCount = form.querySelector('#ai-count');
+    cardCount.value = '5'; cardCount.sync();
     if (API) api('/api/decks').then(({ decks }) => {
       decks.forEach(d => deck.append(option(d.id, `${d.name} (${d.count})`)));
       const own = decks.find(d => d.documentId === activeFileId);
       if (own) { deck.value = own.id; deck.onchange(); }
+      deck.sync?.();
     }).catch(() => {});
   }
   form.append(h('button', { id: 'ai-run', class: 'btn btn-primary', onclick: run }, ACTIONS[action].run));
@@ -278,6 +285,39 @@ function showText(markdown, doing, meta) {
   $('ai-out').replaceChildren(...answerView(markdown, 'Summary: ' + meta.fileName, meta));
 }
 
+// ── Highlights attached to a question ──
+const attachments = () => attached.documentId === activeFileId ? attached.list : (attached = { documentId: activeFileId, list: [] }).list;
+function drawAttached() {
+  const row = $('ai-attach');
+  if (!row) return;
+  const list = attachments();
+  row.replaceChildren(
+    ...(isSlides() ? [] : [h('button', { type: 'button', class: 'ai-pick', onclick: pickHighlights }, icon('mark', 13), 'Add highlights')]),
+    ...list.map((a, i) => h('span', { class: 'ai-tag', title: a.text }, h('span', {}, `${unit()} ${a.page}: ${a.text}`),
+      h('button', { type: 'button', class: 'ai-x', 'aria-label': 'Remove highlight', onclick: () => { list.splice(i, 1); drawAttached(); } }, icon('close', 11)))));
+}
+async function pickHighlights() {
+  const all = window.FolioReader?.highlights() || [], documentId = activeFileId;
+  const ids = await FolioPicker.open({
+    title: 'Choose highlights', multi: true, confirm: 'Add to question', selected: attachments().map(a => a.id).filter(Boolean),
+    empty: 'No highlights yet. Select text on a page and press Highlight.',
+    items: all.map(x => ({ id: x.id, title: x.text, sub: `Page ${x.page}` })),
+  });
+  if (!ids || activeFileId !== documentId) return;
+  attached = { documentId, list: [...attachments().filter(a => !a.id), ...all.filter(x => ids.includes(x.id)).map(({ id, page, text }) => ({ id, page, text }))].slice(0, 12) };
+  drawAttached();
+  $('ai-q')?.focus();
+}
+window.FolioAI = {
+  async attach({ id, page, text }) {
+    await open('chat_document');
+    const list = attachments();
+    if (!list.some(a => a.id === id)) list.push({ id, page, text });
+    drawAttached();
+    $('ai-q')?.focus();
+  },
+};
+
 // ── Chat, with history saved to the signed-in account ──
 let chat = null; // { id, documentId, fileName, title, createdAt, updatedAt, messages }
 const chatPath = id => `users/${uid()}/aiChats${id ? '/' + id : ''}`;
@@ -349,7 +389,8 @@ async function sendChat() {
   if (busy) return;
   if (!question) return box?.focus();
   busy = true;
-  const mine = session, target = chat, documentId = activeFileId, quote = selection;
+  const mine = session, target = chat, documentId = activeFileId, refs = attachments().slice();
+  const quote = refs.map(r => r.text).join(' … ');
   const showing = () => mine === session && chat === target;
   const btn = $('ai-run'); btn.disabled = true;
   box.value = '';
@@ -366,12 +407,16 @@ async function sendChat() {
     const max = usage.tier === 'ultra' ? 23000 : 11000;
     // A follow-up like "what about her?" needs the previous question to find the right pages.
     const previous = [...target.messages].reverse().find(m => m.role === 'user')?.text || '';
-    const picked = quote ? [{ n: current(), text: quote }] : AIText.search(await documentChunks(), `${question} ${previous}`, max);
+    // Highlighted passages go first, then the best matching text around them.
+    const marked = refs.map(r => ({ n: r.page, text: `The reader highlighted this passage: "${r.text}"` }));
+    const room = max - marked.reduce((sum, c) => sum + c.text.length, 0);
+    const found = room > 1500 ? AIText.search(await documentChunks(), `${question} ${previous} ${quote.slice(0, 500)}`, room) : [];
+    const picked = [...marked, ...found];
     if (!picked.length) throw new Error('No readable text found. Scanned pages have no text to read.');
     if (activeFileId !== documentId) return;
     status('Thinking…');
     const res = await api('/api/ai/study', { body: {
-      action: 'chat_document', documentId, userQuery: question,
+      action: 'chat_document', documentId, userQuery: refs.length ? `${question}\n(This is about the highlighted passage.)` : question,
       history: target.messages.slice(-6).map(m => ({ role: m.role, text: m.text.slice(0, 600) })),
       chunks: picked.map(c => ({ [isSlides() ? 'slide' : 'page']: c.n, text: c.text })),
     } });
@@ -379,8 +424,8 @@ async function sendChat() {
     target.messages.splice(0, Math.max(0, target.messages.length - 100));
     target.title ||= question.slice(0, 80);
     target.updatedAt = Date.now();
-    selection = '';
-    if (showing()) { status(''); renderChat(); }
+    attached.list = attached.list.filter(a => !refs.includes(a));
+    if (showing()) { status(''); renderChat(); drawAttached(); }
     await saveChat(target);
   } catch (e) {
     if (showing()) {
@@ -403,7 +448,7 @@ function showCards(res) {
     h('button', { class: 'btn btn-ghost', onclick: () => { deckChoice = res.deck.id; openFlashcards(); } }, 'Open deck'));
   const select = $('ai-deck');
   if (![...select.options].some(o => o.value === res.deck.id)) select.append(option(res.deck.id, res.deck.name));
-  select.value = res.deck.id; select.onchange();
+  select.value = res.deck.id; select.onchange(); select.sync();
 }
 
 function showQuiz(questions) {
@@ -452,8 +497,11 @@ showSelectionToolbar = function (sel) {
       const text = selectedTextRange;
       if (!text) return;
       dismissSelToolbar();
-      await open('chat_document', { selection: text });
+      const page = selectedPage;
+      await open('chat_document');
       if (!$('ai-q')) return;
+      attached = { documentId: activeFileId, list: [{ page, text }] };
+      drawAttached();
       $('ai-q').value = 'Explain this in simple terms.';
       run();
     } }, icon('spark', 12), 'Explain');
@@ -564,27 +612,20 @@ async function renderAIPage() {
       h('div', { class: 'ai-bar' }, fill), ...(u.upgrade ? [h('a', { href: 'pricing.html' }, 'Upgrade for more credits')] : []));
   }).catch(e => { meter.textContent = e.message; });
 
-  const pick = h('select', { id: 'ai-page-file', class: 'sel', 'aria-label': 'Document' });
-  const start = h('button', { class: 'btn btn-primary', onclick: () => {
-    if (!pick.value) return;
+  const start = h('button', { id: 'ai-page-pick', class: 'btn btn-primary', onclick: async () => {
+    const id = await FolioPicker.files();
+    if (!id) return;
     chat = null;
-    openWhenLoaded(pick.value, { fresh: true });
-  } }, icon('spark', 14), 'New chat');
+    openWhenLoaded(id, { fresh: true });
+  } }, icon('spark', 14), 'Choose a document');
   const list = h('div', { class: 'ai-history' }, h('p', { class: 'ai-empty' }, 'Loading your chats…'));
   root.replaceChildren(meter,
     h('div', { class: 'sec-title' }, 'Chat with a document'),
-    h('div', { class: 'ai-page-start' }, pick, start),
+    h('div', { class: 'ai-page-start' }, start),
     h('div', { class: 'sec-title' }, 'Chat history'), list);
 
-  const fillFiles = () => {
-    const before = pick.value;
-    pick.replaceChildren(...(allFiles.length ? allFiles.map(f => option(f.id, f.name)) : [option('', 'Add a PDF or PPTX first')]));
-    if (before) pick.value = before;
-    start.disabled = !allFiles.length;
-  };
-  fillFiles();
   const ref = _FB.ref(_FB.db, `users/${uid()}/files`);
-  const files = new Promise(done => _FB.onValue(ref, () => setTimeout(() => { fillFiles(); done(); })));
+  const files = new Promise(done => _FB.onValue(ref, () => setTimeout(done)));
 
   async function draw() {
     let chats;
@@ -612,6 +653,13 @@ async function renderAIPage() {
 let redrawAIPage = null;
 
 build();
+if (curPage === 'account' && API) {
+  const check = setInterval(() => {
+    if (!window._CU) return;
+    clearInterval(check);
+    api('/api/ai/usage').then(setUsage).catch(() => {});
+  }, 150);
+}
 if ($('ai-page')) {
   // Firebase loads as a module, so wait for the sign-in check before reading data.
   const wait = setInterval(() => {
