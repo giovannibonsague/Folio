@@ -467,7 +467,10 @@ async function ctxAction(act){
     if(ctxItemType==='folder'){
       await deleteFolder(ctxTarget);
     } else {
-      await dbDel(`users/${uid()}/files/${ctxTarget}`);
+      const id=ctxTarget;
+      await dbDel(`users/${uid()}/files/${id}`);
+      // Remove the stored contents too, so the space is really freed.
+      await Promise.all(['chunks','annotations','bookmarks'].map(k=>dbDel(`users/${uid()}/${k}/${id}`).catch(()=>{})));
       toast('File deleted');
     }
   }
@@ -546,24 +549,15 @@ async function openFileById(id){
 }
 
 // Storage info
+const STORAGE_LIMITS={free:40*1024**2,pro:1024**3,ultra:5*1024**3};
+const fmtSize=b=>b>=1024**3?`${+(b/1024**3).toFixed(2)} GB`:`${+(b/1024**2).toFixed(b<10*1024**2?2:1)} MB`;
+const fileBytes=f=>f.size||(f.chunkCount?f.chunkCount*540000:Math.round((f.data?.length||0)*.75));
 function updateStorage(){
-  if(curPage!=='account')return;
-  let total=0;
-  allFiles.forEach(f=>{
-    if(f.chunks){
-      if(Array.isArray(f.chunks)){
-        total+=f.chunks.reduce((s,c)=>s+(c?.length||0),0);
-      } else {
-        // Firebase object with numeric keys
-        total+=Object.values(f.chunks).reduce((s,c)=>s+(c?.length||0),0);
-      }
-    } else if(f.data){
-      total+=f.data.length;
-    }
-  });
-  const mb=(total/1024/1024).toFixed(2);
-  document.getElementById('s-lbl').textContent=`${mb} MB used`;
-  document.getElementById('s-bar').style.width=Math.min(total/(256*1024*1024)*100,100)+'%';
+  const label=document.getElementById('s-lbl');if(!label)return;
+  const used=allFiles.reduce((sum,f)=>sum+fileBytes(f),0);
+  const limit=STORAGE_LIMITS[window.folioTier]||STORAGE_LIMITS.free;
+  label.textContent=`${fmtSize(used)} of ${fmtSize(limit)} used`;
+  document.getElementById('s-bar').style.width=Math.min(used/limit*100,100)+'%';
 }
 
 // ═══ ZOOM ═══
@@ -701,7 +695,6 @@ function buildPagePlaceholders(){
     const textLayer=document.createElement('div');
     textLayer.className='pdf-text-layer';
     textLayer.id='tl-'+n;
-    textLayer.style.cssText='position:absolute;top:0;left:0;right:0;bottom:0;overflow:hidden;opacity:0.001;line-height:1;user-select:text;pointer-events:auto;';
     wrap.appendChild(textLayer);
 
     const drawCanvas=document.createElement('canvas');
@@ -747,7 +740,7 @@ async function renderPage(n){
     // Text layer
     const tc=await page.getTextContent();
     allTextItems[n]=tc.items;
-    buildTextLayer(n,tc,vp,cssW,cssH,dpr);
+    await buildTextLayer(n,page,tc);
 
     // Draw canvas
     pc.drawCanvas.width=vp.width;pc.drawCanvas.height=vp.height;
@@ -773,6 +766,7 @@ async function renderPage(n){
 
     // Re-render search highlights if search is active
     if(allTextItems[n])renderSearchHighlightsForPage(n);
+    window.onPageRendered?.(n);
 
   }catch(e){console.warn('Page',n,'render error:',e)}
 }
@@ -796,26 +790,14 @@ async function rerenderAllPages(){
   scrollToPage(pdfPage,false);
 }
 
-function buildTextLayer(n,textContent,vp,cssW,cssH,dpr){
+async function buildTextLayer(n,page,textContent){
   const tl=document.getElementById('tl-'+n);
   if(!tl)return;
-  tl.innerHTML='';
-  tl.style.width=cssW+'px';tl.style.height=cssH+'px';
-
-  textContent.items.forEach(item=>{
-    if(!item.str.trim())return;
-    const tx=item.transform;
-    const fontSize=Math.sqrt(tx[0]*tx[0]+tx[1]*tx[1])/dpr;
-    const x=tx[4]/dpr;
-    const y=cssH-(tx[5]/dpr)-fontSize;
-    const span=document.createElement('span');
-    span.textContent=item.str;
-    span.style.cssText=`position:absolute;left:${x}px;top:${y}px;font-size:${fontSize}px;white-space:pre;transform-origin:left top;color:transparent;cursor:text;`;
-    // Scale width to match PDF
-    const scaleX=(item.width/dpr)/((item.str.length||1)*fontSize*0.6);
-    if(scaleX&&isFinite(scaleX)&&scaleX>0)span.style.transform=`scaleX(${scaleX})`;
-    tl.appendChild(span);
-  });
+  tl.replaceChildren();
+  const viewport=page.getViewport({scale:pdfScale});
+  tl.style.setProperty('--scale-factor',pdfScale);
+  if(pageCanvases[n])pageCanvases[n].viewport=viewport;
+  await pdfjsLib.renderTextLayer({textContentSource:textContent,container:tl,viewport,textDivs:[]}).promise;
 }
 
 function startScrollObserver(){
@@ -830,6 +812,7 @@ function startScrollObserver(){
           pdfPage=n;
           document.getElementById('pg-in').value=n;
           document.getElementById('anno-pg-lbl').textContent=n;
+          updateThumbActive();
           // Save page position
           if(activeFileId)localStorage.setItem('folio_page_'+activeFileId,n);
           // Render if not yet rendered
@@ -889,21 +872,34 @@ async function jumpPage(n){
 }
 
 // Thumbnails
-async function renderThumbs(){
+let thumbObserver=null;
+function renderThumbs(){
   const list=document.getElementById('thumb-list');list.innerHTML='';
-  for(let i=1;i<=Math.min(pdfTotal,50);i++){
+  thumbObserver?.disconnect();
+  const doc=pdfDoc;
+  thumbObserver=new IntersectionObserver(entries=>entries.forEach(async en=>{
+    if(!en.isIntersecting)return;
+    thumbObserver.unobserve(en.target);
+    try{
+      const page=await doc.getPage(+en.target.dataset.thumb);const v=page.getViewport({scale:.18});
+      const c=en.target.querySelector('canvas');c.width=v.width;c.height=v.height;
+      await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+    }catch(e){}
+  }),{rootMargin:'300px'});
+  for(let i=1;i<=pdfTotal;i++){
     const item=document.createElement('div');
-    item.className='thumb-item'+(i===pdfPage?' active':'');
-    item.onclick=()=>jumpPage(i);
-    const c=document.createElement('canvas');
-    const page=await pdfDoc.getPage(i);const v=page.getViewport({scale:.18});
-    c.width=v.width;c.height=v.height;
-    await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+    item.className='thumb-item'+(i===pdfPage?' active':'');item.dataset.thumb=i;
+    item.onclick=()=>openThumbPage(i);
+    const c=document.createElement('canvas');c.width=Math.round(pdfNativeW*.18);c.height=Math.round(pdfNativeH*.18);
     const lbl=document.createElement('div');lbl.className='thumb-lbl';lbl.textContent=i;
-    item.appendChild(c);item.appendChild(lbl);list.appendChild(item);
+    item.append(c,lbl);list.appendChild(item);thumbObserver.observe(item);
   }
 }
-function updateThumbActive(){document.querySelectorAll('.thumb-item').forEach((el,i)=>el.classList.toggle('active',i+1===pdfPage))}
+async function openThumbPage(n){
+  pdfPage=n;document.getElementById('pg-in').value=n;
+  renderPage(n);scrollToPage(n,false);updateThumbActive();
+}
+function updateThumbActive(){document.querySelectorAll('#thumb-list .thumb-item').forEach(el=>el.classList.toggle('active',+el.dataset.thumb===pdfPage))}
 
 // ═══ DOWNLOAD WITH EDITS ═══
 async function downloadEditedFile(){
@@ -997,14 +993,15 @@ function renderSearchHighlightsForPage(pageNum){
   layer.innerHTML='';
   const raw=document.getElementById('pdf-sq')?.value?.trim();if(!raw||!allTextItems[pageNum])return;
   const cs=document.getElementById('opt-cs').checked;
-  const dpr=DPR();
+  const vp=pc.viewport;if(!vp)return;
   allTextItems[pageNum].forEach((item,idx)=>{
     const str=cs?item.str:item.str.toLowerCase();const q=cs?raw:raw.toLowerCase();
     if(!str.includes(q))return;
-    const tx=item.transform;
-    const h=Math.abs(tx[3]||tx[0]||12)/dpr;
-    const x=tx[4]/dpr;const y=(pc.canvas.height/dpr)-(tx[5]/dpr)-h;
-    const w=(item.width||40)/dpr;
+    const tx=item.transform,size=Math.hypot(tx[2],tx[3])||12;
+    const [x1,y1,x2,y2]=vp.convertToViewportRectangle([tx[4],tx[5]-size*.22,tx[4]+(item.width||40),tx[5]+size*.85]);
+    // Narrow the box to the matching letters within this piece of text.
+    const full=Math.abs(x2-x1),start=str.indexOf(q);
+    const x=Math.min(x1,x2)+full*start/str.length,y=Math.min(y1,y2),w=full*q.length/str.length,h=Math.abs(y2-y1);
     const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
     rect.setAttribute('x',x);rect.setAttribute('y',y);
     rect.setAttribute('width',Math.max(w,8));rect.setAttribute('height',Math.max(h,10));
@@ -1054,7 +1051,7 @@ function switchSTab(t){
 
 // ═══ TOOLS ═══
 function selTool(t){
-  if(activeTool===t&&!['text','image','highlight'].includes(t)){activeTool=null;resetToolUI();return}
+  if(activeTool===t&&!['text','image'].includes(t)){activeTool=null;resetToolUI();return}
   activeTool=t;resetToolUI();
   const el=document.getElementById('tb-'+t);if(el)el.classList.add('active');
 
@@ -1084,14 +1081,18 @@ function selTool(t){
     document.querySelectorAll('.pdf-page-wrap').forEach(wrap=>{
       wrap.style.cursor='text';
       wrap.onclick=(e)=>{
-        if(e.target.closest('.pdf-page-draw,.pdf-text-layer'))return;
+        if(e.target.closest('.anno-el'))return;
         placeTextOnPage(e,parseInt(wrap.dataset.page));
       };
     });
   } else if(t==='highlight'){
     document.querySelectorAll('.pdf-page-wrap').forEach(wrap=>{
-      wrap.style.cursor='crosshair';
-      wrap.onclick=(e)=>{placeHighlightOnPage(e,parseInt(wrap.dataset.page))};
+      wrap.style.cursor='text';
+      wrap.onclick=(e)=>{
+        // Scanned pages have no text to snap to, so they keep the movable box.
+        const n=parseInt(wrap.dataset.page);
+        if(allTextItems[n]&&!allTextItems[n].some(i=>i.str.trim()))placeHighlightOnPage(e,n);
+      };
     });
   } else if(t==='image'){
     document.getElementById('img-inp').click();activeTool=null;resetToolUI();return;
@@ -1401,7 +1402,8 @@ async function saveAnnotations(){
     return{kind:'hl',x:el.style.left,y:el.style.top,w:el.style.width,h:el.style.height,color:el.style.background||'rgba(255,220,50,.4)'};
   }):[];
   if(!annotations[pg])annotations[pg]={};
-  annotations[pg]={drawing:drawingUrl,elements};
+  const highlights=annotations[pg].highlights;
+  annotations[pg]={drawing:drawingUrl,elements,...(highlights?{highlights}:{})};
   await dbSet(`users/${uid()}/annotations/${activeFileId}`,annotations);
   toast('Annotations saved for page '+pg);
 }
@@ -2608,15 +2610,17 @@ function mobNav(page){
 
 // ═══ TEXT HIGHLIGHT on PDF text layer ═══
 // Users can select text in the transparent text layer and hit a button to save as quote/highlight
-let selectedTextRange=null;
+let selectedTextRange=null,selectedPage=1;
 document.addEventListener('mouseup',handleTextSelection);
 document.addEventListener('touchend',handleTextSelection);
 function handleTextSelection(){
   const sel=window.getSelection();
   if(!sel||sel.isCollapsed||!sel.toString().trim())return;
   // Only act on selection within a PDF text layer
-  const anchor=sel.anchorNode?.parentElement?.closest?.('.pdf-text-layer');
+  const node=sel.anchorNode;
+  const anchor=(node?.nodeType===1?node:node?.parentElement)?.closest?.('.pdf-text-layer,.pdf-trans-layer');
   if(!anchor)return;
+  selectedPage=parseInt(anchor.closest('.pdf-page-wrap')?.dataset.page)||pdfPage;
   selectedTextRange=sel.toString().trim();
   // Show mini toolbar
   showSelectionToolbar(sel);
@@ -2666,7 +2670,7 @@ function doTextHighlight(){
 }
 async function saveAsQuote(){
   if(!selectedTextRange||!activeFileId)return;
-  const quote={text:selectedTextRange,page:pdfPage,fileId:activeFileId,fileName:activeFileObj?.name||'',createdAt:Date.now(),type:'quote'};
+  const quote={text:selectedTextRange,page:selectedPage,fileId:activeFileId,fileName:activeFileObj?.name||'',createdAt:Date.now(),type:'quote'};
   await dbPush(`users/${uid()}/notes`,quote);
   toast('Quote saved to Notes');dismissSelToolbar();
 }
