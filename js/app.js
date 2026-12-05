@@ -852,7 +852,7 @@ function closeViewer(){
   document.getElementById('viewer').classList.remove('open');
   updateReadingProgressBar();
   if(intersectObserver){intersectObserver.disconnect();intersectObserver=null;}
-  pdfDoc=null;pptxSlides=[];searchResults=[];allTextItems={};pageCanvases={};renderedPages=new Set();
+  pdfDoc=null;pptxSlides=[];searchResults=[];allTextItems={};ttsPageTexts={};pageCanvases={};renderedPages=new Set();
   activeTool=null;resetToolUI();
   const area=document.getElementById('vca');
   [...area.children].forEach(c=>{if(!c.id||c.id!=='vloading')c.remove()});
@@ -1680,6 +1680,7 @@ function resolveTTSVoice(profile){
 }
 
 async function ttsGetPageText(pg){
+  if(activeFileType==='pptx')return pptxTexts[pg-1]||'';
   if(ttsPageTexts[pg])return ttsPageTexts[pg];
   if(!pdfDoc)return '';
   if(!allTextItems[pg]){
@@ -1751,9 +1752,11 @@ async function ttsPlay(){
     fullText=window.getSelection()?.toString()||'';
     if(!fullText){toast('Select some text first');return}
   } else if(scope==='page'){
-    fullText=await ttsGetPageText(pdfPage);
+    fullText=await ttsGetPageText(activeFileType==='pptx'?pptxCurrent+1:pdfPage);
   } else if(scope==='doc'){
-    for(let pg=pdfPage;pg<=Math.min(pdfTotal,pdfPage+50);pg++){
+    const first=activeFileType==='pptx'?pptxCurrent+1:pdfPage;
+    const total=activeFileType==='pptx'?pptxSlides.length:pdfTotal;
+    for(let pg=first;pg<=Math.min(total,first+50);pg++){
       fullText+=(await ttsGetPageText(pg))+'\n\n';
     }
   }

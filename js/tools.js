@@ -171,12 +171,37 @@ resetToolUI = () => { basicReset(); syncTool(); };
 selColor = c => { basicColor(c); syncTool(); };
 
 // ── Study / Reading switch ──
+// The page gets wider or narrower when the sidebar comes and goes, so fit it again.
+function refit() {
+  if (pdfDoc && $('zoom-sel').value === 'fit') requestAnimationFrame(() => { const s = fitScale(); if (Math.abs(s - pdfScale) > .01) { pdfScale = s; rerenderAllPages(); } });
+}
+// In Reading mode the sidebar only appears for Read aloud.
+let listening = null;
+function setListen(on) {
+  const side = $('vsidebar');
+  if (on === !!listening) return;
+  if (on) {
+    const tabs = [...side.querySelectorAll('.stab')];
+    listening = { tab: tabs.find(t => t.classList.contains('active')), closed: side.classList.contains('closed') };
+    viewer.classList.add('listening');
+    side.classList.remove('closed'); side.classList.add('mobile-open');
+    switchSTab('read');
+  } else {
+    viewer.classList.remove('listening');
+    side.classList.remove('mobile-open'); side.classList.toggle('closed', listening.closed);
+    listening.tab?.click();
+    listening = null;
+  }
+  $('btn-listen')?.classList.toggle('on', on);
+  $('btn-listen')?.setAttribute('aria-pressed', String(on));
+}
 let reading = false;
 try { reading = localStorage.getItem('folio_mode') === 'reading'; } catch { /* private window */ }
 const mode = document.createElement('button');
 mode.id = 'mode-switch'; mode.type = 'button'; mode.setAttribute('role', 'switch');
 mode.innerHTML = '<span data-m="study">Study</span><i></i><span data-m="reading">Reading</span>';
 function setMode(next) {
+  setListen(false);
   reading = next;
   viewer.classList.toggle('reading', reading);
   mode.setAttribute('aria-checked', String(reading));
@@ -189,8 +214,7 @@ function setMode(next) {
     $('ai-panel')?.querySelector('[aria-label="Close"]')?.click();
     $('hl-pop')?.remove();
   }
-  // The page gets wider or narrower, so fit it again.
-  if (pdfDoc && $('zoom-sel').value === 'fit') requestAnimationFrame(() => { const s = fitScale(); if (Math.abs(s - pdfScale) > .01) { pdfScale = s; rerenderAllPages(); } });
+  refit();
 }
 mode.onclick = () => setMode(!reading);
 const basicToolbar = showSelectionToolbar;
@@ -287,13 +311,15 @@ history.append(
   button('btn-undo', 'Undo (Ctrl+Z)', 'M6 3.5L2.5 7 6 10.5M2.5 7h8a4 4 0 010 8H8', undo),
   button('btn-redo', 'Redo (Ctrl+Shift+Z)', 'M11 3.5L14.5 7 11 10.5M14.5 7h-8a4 4 0 000 8H9', redo));
 const line = button('btn-line', 'Line reader (L)', 'M2 4h13M2 13h13M2 7h13v3H2z', () => setLine(!lineOn));
-title.after(mode, line, history);
+const listen = button('btn-listen', 'Read aloud', 'M2.5 6.5h2.5L9 3v11l-4-3.5H2.5zM11.5 6a3.5 3.5 0 010 5M13.5 4a6.5 6.5 0 010 9', () => { setListen(!listening); refit(); });
+listen.setAttribute('aria-pressed', 'false');
+title.after(mode, listen, line, history);
 buttons();
 
 const basicOpen = openFileById;
-openFileById = (...args) => { setLine(false); reset(); setMode(reading); return basicOpen(...args); };
+openFileById = (...args) => { setListen(false); setLine(false); reset(); setMode(reading); return basicOpen(...args); };
 const basicClose = closeViewer;
-closeViewer = () => { settle(); setLine(false); basicClose(); reset(); };
+closeViewer = () => { settle(); setListen(false); setLine(false); basicClose(); reset(); };
 if (typeof showPPTXSlide === 'function') {
   const basicSlide = showPPTXSlide;
   showPPTXSlide = (...args) => { reset(); return basicSlide(...args); };

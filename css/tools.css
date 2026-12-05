@@ -1,8 +1,9 @@
 /* Undo, redo, mode switch and line reader */
 .vhistory{display:flex;gap:2px;flex-shrink:0}
 .vhistory .icon-btn:disabled{opacity:.35;cursor:default}
-#btn-line{flex-shrink:0}
-#btn-line.on{color:var(--accent);background:var(--accent3)}
+#btn-line,#btn-listen{flex-shrink:0}
+#viewer:not(.reading) #btn-listen{display:none}
+#btn-line.on,#btn-listen.on{color:var(--accent);background:var(--accent3)}
 #mode-switch{display:inline-flex;align-items:center;gap:7px;flex-shrink:0;background:none;border:0;cursor:pointer;color:var(--text3);font:600 12px var(--sans);padding:6px 4px}
 #mode-switch i{position:relative;width:34px;height:19px;border-radius:19px;background:var(--bg3);border:1px solid var(--border2);transition:background .2s}
 #mode-switch i::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:var(--accent);transition:transform .22s cubic-bezier(.34,1.56,.64,1)}
@@ -10,7 +11,7 @@
 #mode-switch[aria-checked=true] i::after{transform:translateX(15px)}
 #mode-switch[aria-checked=false] [data-m=study],#mode-switch[aria-checked=true] [data-m=reading]{color:var(--accent)}
 /* Reading mode keeps only what you need to read */
-#viewer.reading .vsidebar,#viewer.reading .vhistory,#viewer.reading #ai-btn,#viewer.reading [onclick="toggleVSidebar()"],#viewer.reading [onclick="downloadEditedFile()"],#viewer.reading [onclick="openShareModal()"],#viewer.reading [onclick="openFlashcards()"],#viewer.reading [onclick="openExtractModal()"],#viewer.reading [onclick="openCompareMode()"]{display:none!important}
+#viewer.reading:not(.listening) .vsidebar,#viewer.reading .stabs,#viewer.reading .vhistory,#viewer.reading #ai-btn,#viewer.reading [onclick="toggleVSidebar()"],#viewer.reading [onclick="downloadEditedFile()"],#viewer.reading [onclick="openShareModal()"],#viewer.reading [onclick="openFlashcards()"],#viewer.reading [onclick="openExtractModal()"],#viewer.reading [onclick="openCompareMode()"]{display:none!important}
 #viewer.reading .pdf-page-anno .anno-el{pointer-events:none!important}
 #viewer.reading .resize-handle,#viewer.reading .resize-handle-r{display:none!important}
 #line-reader{display:none;position:fixed;z-index:300;pointer-events:none;overflow:hidden}
@@ -20,3 +21,5 @@
 #line-reader .lr-band{border-top:2px solid var(--accent);border-bottom:2px solid var(--accent);transition:top .08s ease-out,height .08s ease-out}
 @media (max-width:640px){#mode-switch span{display:none}}
 @media (max-width:640px){#viewer #v-title{display:none}}
+/* On phones the panel starts under the toolbar, so its button can still close it */
+@media (max-width:768px){#viewer.listening .vsidebar.mobile-open{top:54px}}
