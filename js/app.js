@@ -746,12 +746,11 @@ async function renderPage(n){
     pc.drawCanvas.width=vp.width;pc.drawCanvas.height=vp.height;
     pc.drawCanvas.style.width=cssW+'px';pc.drawCanvas.style.height=cssH+'px';
     pc.drawCtx=pc.drawCanvas.getContext('2d');
-    pc.drawCtx.scale(dpr,dpr);
 
     // Restore drawings
     if(annotations[n]?.drawing){
       const img=new Image();
-      img.onload=()=>pc.drawCtx.drawImage(img,0,0,cssW,cssH);
+      img.onload=()=>pc.drawCtx.drawImage(img,0,0,pc.drawCanvas.width,pc.drawCanvas.height);
       img.src=annotations[n].drawing;
     }
 
@@ -798,6 +797,9 @@ async function buildTextLayer(n,page,textContent){
   tl.style.setProperty('--scale-factor',pdfScale);
   if(pageCanvases[n])pageCanvases[n].viewport=viewport;
   await pdfjsLib.renderTextLayer({textContentSource:textContent,container:tl,viewport,textDivs:[]}).promise;
+  // Keeps a drag that leaves the text from selecting the whole page.
+  const end=document.createElement('div');end.className='endOfContent';tl.append(end);
+  tl.onmousedown=()=>{end.classList.add('active');addEventListener('mouseup',()=>end.classList.remove('active'),{once:true})};
 }
 
 function startScrollObserver(){
@@ -848,6 +850,7 @@ function getVisiblePages(){
 
 function closeViewer(){
   document.getElementById('viewer').classList.remove('open');
+  updateReadingProgressBar();
   if(intersectObserver){intersectObserver.disconnect();intersectObserver=null;}
   pdfDoc=null;pptxSlides=[];searchResults=[];allTextItems={};pageCanvases={};renderedPages=new Set();
   activeTool=null;resetToolUI();
@@ -1410,7 +1413,7 @@ async function saveAnnotations(){
 async function clearAnnos(){
   const pg=pdfPage;const pc=pageCanvases[pg];
   if(pc?.annoLayer)pc.annoLayer.innerHTML='';
-  if(pc?.drawCtx){const dpr=DPR();pc.drawCtx.clearRect(0,0,pc.drawCanvas.width/dpr,pc.drawCanvas.height/dpr)}
+  if(pc?.drawCtx)pc.drawCtx.clearRect(0,0,pc.drawCanvas.width,pc.drawCanvas.height)
   delete annotations[pg];
   if(activeFileId)await dbSet(`users/${uid()}/annotations/${activeFileId}`,annotations);
   renderAnnoList();toast('Cleared page '+pg);
@@ -1563,7 +1566,7 @@ function showPPTXSlide(i){
   // Resize draw canvas
   const pdc=document.getElementById('pptx-draw-canvas');
   pdc.width=slide.width*dpr;pdc.height=slide.height*dpr;pdc.style.width=slide.width+'px';pdc.style.height=slide.height+'px';
-  pptxDrawCtx=pdc.getContext('2d');pptxDrawCtx.scale(dpr,dpr);
+  pptxDrawCtx=pdc.getContext('2d');
   document.getElementById('pg-in').value=i+1;
   // Restore pptx annotations
   const layer=document.getElementById('pptx-anno-layer');layer.innerHTML='';layer.style.width=slide.width+'px';layer.style.height=slide.height+'px';
@@ -2031,8 +2034,8 @@ function getReadProgress(){
   return Math.round(Object.keys(data).length/pdfTotal*100);
 }
 function updateReadingProgressBar(){
-  const pct=getReadProgress();
-  document.getElementById('reading-progress-bar').style.width=pct+'%';
+  const open=document.getElementById('viewer').classList.contains('open');
+  document.getElementById('reading-progress-bar').style.width=(open?getReadProgress():0)+'%';
 }
 
 // ═══════════════════════════════════════════════════

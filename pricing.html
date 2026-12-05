@@ -11,34 +11,56 @@
 </head>
 <body>
 <main class="pricing">
+  <div class="glow" aria-hidden="true"><i></i><i></i><i></i></div>
   <a class="back" href="index.html"><svg width="14" height="14" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 8.5H3M7.5 4L3 8.5 7.5 13"/></svg> Back to Folio</a>
-  <h1>Choose your plan</h1>
-  <p class="lead">Start free and upgrade when you need more room.</p>
-  <div class="billing" role="group" aria-label="Billing period">
-    <button data-billing="m" class="active" aria-pressed="true">Monthly</button>
-    <button data-billing="y" aria-pressed="false">Yearly</button>
-  </div>
+  <header class="hero">
+    <h1>Choose your <em>plan</em></h1>
+    <p class="lead">Start free and upgrade when you need more room.</p>
+    <div class="billing" role="group" aria-label="Billing period">
+      <span class="pill" aria-hidden="true"></span>
+      <button data-billing="m" class="active" aria-pressed="true">Monthly</button>
+      <button data-billing="y" aria-pressed="false">Yearly <small>Save up to 50%</small></button>
+    </div>
+  </header>
   <div class="plans">
-      <section class="plan">
-        <h2>Free</h2><p class="tag">Start reading and organizing</p>
-        <div class="price">$0</div><div class="per">no payment needed</div>
-        <ul><li>40 MB storage</li><li>Reading, highlighting and notes</li><li>Read aloud</li><li>Folders and favorites</li><li>3 flashcard decks</li><li>5 AI actions a month</li></ul>
-        <a class="btn btn-ghost" href="index.html">Open Folio</a>
-      </section>
-      <section class="plan featured">
-        <h2>Pro</h2><p class="tag">Best for students</p>
-        <div class="price" data-m="$4" data-y="$24">$4</div><div class="per" data-m="per month" data-y="per year ($2 a month)">per month</div>
-        <ul><li>1 GB storage</li><li>Everything in Free</li><li>Unlimited flashcard decks</li><li>100 AI actions a month</li><li>Chat with your documents, with page citations</li><li>Export notes and flashcards</li><li>Compare documents and extract pages</li></ul>
-        <button class="btn btn-primary" data-plan="pro">Choose Pro</button>
-      </section>
-      <section class="plan">
-        <h2>Ultra</h2><p class="tag">For heavy libraries</p>
-        <div class="price" data-m="$9" data-y="$60">$9</div><div class="per" data-m="per month" data-y="per year ($5 a month)">per month</div>
-        <ul><li>5 GB storage</li><li>Everything in Pro</li><li>500 AI actions a month</li><li>Chat searches more of the document per question</li><li>Shared files</li><li>Import whole folders</li></ul>
-        <button class="btn btn-primary" data-plan="ultra">Choose Ultra</button>
-      </section>
+    <section class="plan" style="--n:0">
+      <span class="p-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5zM12 6v13.5"/></svg></span>
+      <h2>Free</h2><p class="tag">Start reading and organizing</p>
+      <div class="price">$0</div><div class="per">no payment needed</div>
+      <a class="btn btn-ghost" href="index.html">Open Folio</a>
+      <ul><li style="--i:0">40 MB storage</li><li style="--i:1">Reading, highlighting and notes</li><li style="--i:2">Read aloud</li><li style="--i:3">Folders and favorites</li><li style="--i:4">3 flashcard decks</li><li style="--i:5">5 AI actions a month</li></ul>
+    </section>
+    <section class="plan featured" style="--n:1">
+      <div class="badge">Best for students</div>
+      <span class="p-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg></span>
+      <h2>Pro</h2><p class="tag">AI help for your coursework</p>
+      <div class="price" data-m="4" data-y="24">$4</div><div class="per" data-m="per month" data-y="per year ($2 a month)">per month</div>
+      <button class="btn btn-primary" data-plan="pro">Choose Pro</button>
+      <ul><li style="--i:0">1 GB storage</li><li style="--i:1">Everything in Free</li><li style="--i:2">Unlimited flashcard decks</li><li style="--i:3">100 AI actions a month</li><li style="--i:4">Chat with your documents, with page citations</li><li style="--i:5">Export notes and flashcards</li><li style="--i:6">Compare documents and extract pages</li></ul>
+    </section>
+    <section class="plan" style="--n:2">
+      <span class="p-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8l4 3.5L12 5l4 6.5L20 8l-1.5 10h-13z"/></svg></span>
+      <h2>Ultra</h2><p class="tag">For heavy libraries</p>
+      <div class="price" data-m="9" data-y="60">$9</div><div class="per" data-m="per month" data-y="per year ($5 a month)">per month</div>
+      <button class="btn btn-ghost" data-plan="ultra">Choose Ultra</button>
+      <ul><li style="--i:0">5 GB storage</li><li style="--i:1">Everything in Pro</li><li style="--i:2">500 AI actions a month</li><li style="--i:3">Chat searches more of the document per question</li><li style="--i:4">Shared files</li><li style="--i:5">Import whole folders</li></ul>
+    </section>
   </div>
   <p id="wait-msg" role="status"></p>
+  <section class="compare reveal">
+    <h2>Compare plans</h2>
+    <div class="table"><table>
+      <thead><tr><th></th><th>Free</th><th>Pro</th><th>Ultra</th></tr></thead>
+      <tbody>
+        <tr><th>Storage</th><td><span>40 MB</span><i style="--w:3%"></i></td><td><span>1 GB</span><i style="--w:20%"></i></td><td><span>5 GB</span><i style="--w:100%"></i></td></tr>
+        <tr><th>AI actions a month</th><td><span>5</span><i style="--w:3%"></i></td><td><span>100</span><i style="--w:20%"></i></td><td><span>500</span><i style="--w:100%"></i></td></tr>
+        <tr><th>Flashcard decks</th><td><span>3</span></td><td><span>Unlimited</span></td><td><span>Unlimited</span></td></tr>
+        <tr><th>Chat with documents</th><td><svg class="no" width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" role="img" aria-label="Not included"><path d="M3.5 7h7"/></svg></td><td><svg class="yes" width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Included"><path d="M2 7.5l3.5 3.5L12 3.5"/></svg></td><td><svg class="yes" width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Included"><path d="M2 7.5l3.5 3.5L12 3.5"/></svg></td></tr>
+        <tr><th>Export, compare and extract</th><td><svg class="no" width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" role="img" aria-label="Not included"><path d="M3.5 7h7"/></svg></td><td><svg class="yes" width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Included"><path d="M2 7.5l3.5 3.5L12 3.5"/></svg></td><td><svg class="yes" width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Included"><path d="M2 7.5l3.5 3.5L12 3.5"/></svg></td></tr>
+        <tr><th>Shared files and folder import</th><td><svg class="no" width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" role="img" aria-label="Not included"><path d="M3.5 7h7"/></svg></td><td><svg class="no" width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" role="img" aria-label="Not included"><path d="M3.5 7h7"/></svg></td><td><svg class="yes" width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Included"><path d="M2 7.5l3.5 3.5L12 3.5"/></svg></td></tr>
+      </tbody>
+    </table></div>
+  </section>
 </main>
 <script type="module" src="js/pricing.js"></script>
 </body>
