@@ -9,6 +9,13 @@ ALLOWED_ORIGINS = "https://giovannibonsague.github.io"
 MODEL = "gpt-6-luna"
 # Safety net for your bill: total uncached AI calls per day across all users
 DAILY_GLOBAL_LIMIT = "2000"
+# Checkout (see README). Price IDs are not secret; the Stripe keys are, so set those with wrangler.
+SITE_URL = "https://giovannibonsague.github.io/Folio"
+FIREBASE_DB_URL = "https://group-chat-9f06f-default-rtdb.firebaseio.com"
+STRIPE_PRICE_PRO_MONTH = ""
+STRIPE_PRICE_PRO_YEAR = ""
+STRIPE_PRICE_ULTRA_MONTH = ""
+STRIPE_PRICE_ULTRA_YEAR = ""
 
 [[d1_databases]]
 binding = "DB"

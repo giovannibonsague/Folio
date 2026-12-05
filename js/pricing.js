@@ -32,11 +32,17 @@ document.querySelectorAll('.plan').forEach(card=>card.addEventListener('pointerm
 }));
 const seen=new IntersectionObserver(list=>list.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');seen.unobserve(e.target)}}),{threshold:.2});
 document.querySelectorAll('.reveal').forEach(el=>seen.observe(el));
-buttons.forEach(b=>b.addEventListener('click',()=>{
+buttons.forEach(b=>b.addEventListener('click',async()=>{
   if(!user){
     try{sessionStorage.setItem('folio_next','pricing.html')}catch(e){}
     location.href='login.html';return;
   }
-  // TODO before launch: start checkout here with the chosen plan and billing period
-  msg.textContent="Checkout isn't connected yet.";msg.style.color='var(--text2)';
+  const interval=group.querySelector('.active').dataset.billing==='y'?'year':'month';
+  buttons.forEach(x=>x.disabled=true);msg.style.color='var(--text2)';msg.textContent='Opening checkout…';
+  try{
+    const res=await fetch(window.FOLIO_AI_API+'/api/billing/checkout',{method:'POST',headers:{authorization:'Bearer '+await user.getIdToken(),'content-type':'application/json'},body:JSON.stringify({plan:b.dataset.plan,interval})});
+    const body=await res.json().catch(()=>({}));
+    if(!res.ok||!/^https:\/\//.test(body.url||''))throw new Error(body.message||"Checkout isn't available right now.");
+    location.href=body.url;
+  }catch(e){msg.textContent=e.message==='Failed to fetch'?"Checkout couldn't be reached. Try again.":e.message;buttons.forEach(x=>x.disabled=false)}
 }));

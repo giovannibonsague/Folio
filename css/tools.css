@@ -39,3 +39,12 @@
 .plan-box p{font-size:14px;line-height:1.6;color:var(--text2);margin-bottom:20px}
 .plan-box div{display:flex;gap:10px;justify-content:flex-end}
 .plan-box .btn{text-decoration:none}
+/* Account page */
+.acct-title{font-family:var(--serif);font-size:16px;font-weight:600;margin-bottom:8px}
+.acct-text{font-size:13px;color:var(--text2);line-height:1.6}
+.acct-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.acct-row .btn{text-decoration:none}
+.acct-links{display:flex;gap:16px;margin-top:14px;font-size:12.5px}
+.acct-links a{color:var(--accent)}
+#del-form{margin-top:12px}
+#del-msg{margin-top:8px}
