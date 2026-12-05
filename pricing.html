@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Folio — Plans</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Source+Sans+3:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/pricing.css">
+</head>
+<body>
+<main class="pricing">
+  <a class="back" href="index.html"><svg width="14" height="14" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 8.5H3M7.5 4L3 8.5 7.5 13"/></svg> Back to Folio</a>
+  <h1>Choose your plan</h1>
+  <p class="lead">Start free and upgrade when you need more room.</p>
+  <div class="billing" role="group" aria-label="Billing period">
+    <button data-billing="m" class="active" aria-pressed="true">Monthly</button>
+    <button data-billing="y" aria-pressed="false">Yearly</button>
+  </div>
+  <div class="plans">
+      <section class="plan">
+        <h2>Free</h2><p class="tag">Start reading and organizing</p>
+        <div class="price">$0</div><div class="per">no payment needed</div>
+        <ul><li>40 MB storage</li><li>Reading, highlighting and notes</li><li>Read aloud</li><li>Folders and favorites</li><li>3 flashcard decks</li><li>5 AI actions a month</li></ul>
+        <a class="btn btn-ghost" href="index.html">Open Folio</a>
+      </section>
+      <section class="plan featured">
+        <h2>Pro</h2><p class="tag">Best for students</p>
+        <div class="price" data-m="$4" data-y="$24">$4</div><div class="per" data-m="per month" data-y="per year ($2 a month)">per month</div>
+        <ul><li>1 GB storage</li><li>Everything in Free</li><li>Unlimited flashcard decks</li><li>100 AI actions a month</li><li>Chat with your documents, with page citations</li><li>Export notes and flashcards</li><li>Compare documents and extract pages</li></ul>
+        <button class="btn btn-primary" data-plan="pro">Choose Pro</button>
+      </section>
+      <section class="plan">
+        <h2>Ultra</h2><p class="tag">For heavy libraries</p>
+        <div class="price" data-m="$9" data-y="$60">$9</div><div class="per" data-m="per month" data-y="per year ($5 a month)">per month</div>
+        <ul><li>5 GB storage</li><li>Everything in Pro</li><li>500 AI actions a month</li><li>Chat searches more of the document per question</li><li>Shared files</li><li>Import whole folders</li></ul>
+        <button class="btn btn-primary" data-plan="ultra">Choose Ultra</button>
+      </section>
+  </div>
+  <p id="wait-msg" role="status"></p>
+</main>
+<script type="module" src="js/pricing.js"></script>
+</body>
+</html>
