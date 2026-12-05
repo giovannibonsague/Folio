@@ -25,11 +25,102 @@ function drawHighlights(n) {
     return box;
   })));
 }
-async function savePage(n, list) {
+// Pass keep=false while an eraser drag is still going; the drag is recorded once at the end.
+function savePage(n, list, keep = true) {
+  window.FolioHistory?.ensure(n);
   annotations[n] = { ...(annotations[n] || {}), highlights: list };
   drawHighlights(n);
-  try { await dbSet(`users/${uid()}/annotations/${activeFileId}/${n}/highlights`, list.length ? list : null); }
-  catch { toast("Couldn't save the highlight"); }
+  if (keep) window.FolioHistory?.commit(n);
+}
+const sameLine = (a, b) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.bottom - a.top, b.bottom - b.top) * .5;
+// Highlight boxes are stored as fractions of the page; the geometry is done in pixels.
+const toPx = (r, box) => ({ left: r.x * box.width, right: (r.x + r.w) * box.width, top: r.y * box.height, bottom: (r.y + r.h) * box.height });
+const toPart = (l, box) => ({ x: l.left / box.width, y: l.top / box.height, w: (l.right - l.left) / box.width, h: (l.bottom - l.top) / box.height });
+const touching = (a, b) => sameLine(a, b) && Math.max(a.left, b.left) - Math.min(a.right, b.right) <= (a.bottom - a.top) * .9;
+// Removes the covered parts from a set of boxes, dropping slivers.
+function subtract(boxes, covers) {
+  for (const c of covers) {
+    boxes = boxes.flatMap(b => {
+      if (!sameLine(b, c) || c.right <= b.left || c.left >= b.right) return [b];
+      return [{ ...b, right: c.left }, { ...b, left: c.right }].filter(p => p.right - p.left > (b.bottom - b.top) * .35);
+    });
+  }
+  return boxes;
+}
+// Joins boxes that overlap or sit side by side on the same line.
+function join(boxes) {
+  const out = [];
+  for (let box of boxes.slice().sort((a, b) => a.top - b.top || a.left - b.left)) {
+    for (let i = out.findIndex(o => touching(o, box)); i >= 0; i = out.findIndex(o => touching(o, box))) {
+      const o = out.splice(i, 1)[0];
+      box = { left: Math.min(o.left, box.left), right: Math.max(o.right, box.right), top: Math.min(o.top, box.top), bottom: Math.max(o.bottom, box.bottom) };
+    }
+    out.push(box);
+  }
+  return out;
+}
+const textRoot = wrap => wrap.querySelector(wrap.classList.contains('translated') ? '.pdf-trans-layer' : '.pdf-text-layer');
+function words(root) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (const m of node.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
+      found.push({ text: m[0], rects: [...range.getClientRects()] });
+    }
+  }
+  return found;
+}
+// The text sitting under a highlight's boxes, in reading order.
+function textUnder(wrap, boxes) {
+  const page = wrap.getBoundingClientRect(), root = textRoot(wrap);
+  if (!root) return '';
+  return words(root).filter(w => w.rects.some(r => {
+    const x = r.left + r.width / 2 - page.left, y = r.top + r.height / 2 - page.top;
+    return boxes.some(b => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom);
+  })).map(w => w.text).join(' ').slice(0, 2000);
+}
+function addHighlight(wrap, rects, text, color) {
+  const n = +wrap.dataset.page, box = wrap.getBoundingClientRect(), lang = modeLang(n);
+  const list = listOf(n), here = list.filter(h => (h.lang || '') === lang);
+  const wanted = rects.map(r => ({ left: r.left - box.left, right: r.right - box.left, top: r.top - box.top, bottom: r.bottom - box.top }));
+  // Another colour already there stays as it is; only the unmarked parts are added.
+  let fresh = subtract(wanted, here.filter(h => h.color !== color).flatMap(h => h.rects.map(r => toPx(r, box))));
+  const same = here.filter(h => h.color === color);
+  if (!subtract(fresh, same.flatMap(h => h.rects.map(r => toPx(r, box)))).length) { toast('Already highlighted'); return false; }
+  const joined = new Set();
+  let boxes = fresh;
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const h of same) {
+      if (joined.has(h)) continue;
+      const theirs = h.rects.map(r => toPx(r, box));
+      if (theirs.some(t => boxes.some(b => touching(t, b)))) { joined.add(h); boxes = boxes.concat(theirs); grew = true; }
+    }
+  }
+  boxes = join(boxes);
+  const whole = joined.size || boxes.length !== wanted.length ? textUnder(wrap, boxes) || text : text;
+  const highlight = { id: [...joined][0]?.id || 'h' + Date.now() + n, text: whole.slice(0, 2000), color, rects: boxes.map(b => toPart(b, box)), createdAt: Date.now(), ...(lang ? { lang } : {}) };
+  savePage(n, [...list.filter(h => !joined.has(h)), highlight]);
+  return true;
+}
+// Rubs out the highlighted word under the pointer.
+function eraseAt(x, y) {
+  const wrap = document.elementsFromPoint(x, y).find(e => e.classList.contains('pdf-page-wrap'));
+  if (!wrap) return null;
+  const n = +wrap.dataset.page, box = wrap.getBoundingClientRect(), lang = modeLang(n);
+  const px = x - box.left, py = y - box.top, reach = 6;
+  const hit = listOf(n).find(h => (h.lang || '') === lang && h.rects.map(r => toPx(r, box)).some(r => px >= r.left - reach && px <= r.right + reach && py >= r.top - 2 && py <= r.bottom + 2));
+  if (!hit) return null;
+  const root = textRoot(wrap);
+  const word = root && words(root).flatMap(w => w.rects).find(r => x >= r.left - reach && x <= r.right + reach && y >= r.top && y <= r.bottom);
+  const cut = word ? { left: word.left - box.left - 1, right: word.right - box.left + 1, top: word.top - box.top, bottom: word.bottom - box.top }
+    : { left: px - 12, right: px + 12, top: py - 2, bottom: py + 2 };
+  const left = subtract(hit.rects.map(r => toPx(r, box)), [cut]);
+  const rest = listOf(n).filter(h => h !== hit);
+  if (left.length) rest.push({ ...hit, rects: left.map(b => toPart(b, box)), text: textUnder(wrap, left) || hit.text });
+  savePage(n, rest, false);
+  return n;
 }
 // Joins the pieces of a selection into one box per line of text.
 function mergeLines(rects) {
@@ -71,20 +162,17 @@ function highlightSelection() {
   const sel = getSelection();
   if (!sel?.rangeCount || sel.isCollapsed || activeFileType !== 'pdf') return false;
   const range = wholeWords(sel.getRangeAt(0));
-  let made = 0;
+  let made = 0, handled = 0;
   for (const wrap of document.querySelectorAll('#vca .pdf-page-wrap')) {
     if (!range.intersectsNode(wrap)) continue;
     const root = wrap.querySelector(wrap.classList.contains('translated') ? '.pdf-trans-layer' : '.pdf-text-layer');
     if (!root) continue;
     const { rects, text } = readSelection(range, root);
     if (!rects.length || !text) continue;
-    const n = +wrap.dataset.page, box = wrap.getBoundingClientRect();
-    const norm = mergeLines(rects).map(l => ({ x: (l.left - box.left) / box.width, y: (l.top - box.top) / box.height, w: (l.right - l.left) / box.width, h: (l.bottom - l.top) / box.height }));
-    const lang = modeLang(n);
-    savePage(n, [...listOf(n), { id: 'h' + Date.now() + n, text: text.slice(0, 2000), color: drawColor || '#ffd632', rects: norm, createdAt: Date.now(), ...(lang ? { lang } : {}) }]);
-    made++;
+    if (addHighlight(wrap, mergeLines(rects), text, drawColor || '#ffd632')) made++;
+    handled++;
   }
-  return made > 0;
+  return handled > 0;
 }
 doTextHighlight = () => {
   if (activeFileType !== 'pdf') toast('Highlighting selected text works on PDFs');
@@ -343,6 +431,7 @@ document.getElementById('trans-lang').addEventListener('change', () => { if (tr.
 let scrollTimer;
 document.getElementById('vca').addEventListener('scroll', () => { clearTimeout(scrollTimer); scrollTimer = setTimeout(queueVisible, 250); });
 window.onPageRendered = n => {
+  window.FolioHistory?.forget(n);
   drawHighlights(n);
   if (tr.on && tr.translate && getVisiblePages().includes(n)) queue(n);
 };
@@ -353,5 +442,5 @@ closeViewer = () => {
   closePop();
   basicClose();
 };
-window.FolioReader = { highlights: allHighlights };
+window.FolioReader = { highlights: allHighlights, eraseAt, redraw: drawHighlights };
 })();

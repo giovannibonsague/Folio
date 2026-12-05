@@ -581,3 +581,8 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);display:flex
 .pk-foot .btn:disabled{opacity:.45;cursor:default}
 #st-trans .etool-section>div:has(>.tbtn){flex-wrap:wrap}
 #st-trans .etool-section>div>.tbtn{min-width:104px}
+.pdf-text-layer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:-1;cursor:default;user-select:none}
+.pdf-text-layer .endOfContent.active{top:0}
+.pdf-hl-layer{opacity:.45}
+.pdf-hl-layer i{opacity:1}
+.pdf-page-wrap canvas{user-select:none}
