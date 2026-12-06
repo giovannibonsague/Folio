@@ -38,3 +38,9 @@ CREATE TABLE IF NOT EXISTS cards (
   created_at INTEGER NOT NULL,
   UNIQUE (deck_id, front)
 );
+CREATE TABLE IF NOT EXISTS billing (
+  user_id         TEXT PRIMARY KEY,
+  customer_id     TEXT,
+  subscription_id TEXT,
+  synced_tier     TEXT               -- plan last copied into the Firebase storage allowance
+);

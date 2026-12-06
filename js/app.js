@@ -5,7 +5,7 @@ let allFiles=[],allFolders=[];
 let currentFolderId=null;
 let navCollapsed=false;
 let curPage=document.body.dataset.page;
-const PAGE_URLS={dashboard:'index.html',files:'files.html',history:'history.html',account:'account.html',ai:'ai.html'};
+const PAGE_URLS={dashboard:'index.html',files:'files.html',history:'history.html',account:'account.html',ai:'ai.html',highlights:'highlights.html',review:'review.html'};
 let pdfDoc=null,pdfPage=1,pdfTotal=0,pdfScale=1.5,pdfDataUrl=null,pdfNativeW=0,pdfNativeH=0;
 let activeFileId=null,activeFileType=null,activeFileObj=null;
 let activeTool=null,drawColor='#ffd632',penSize=3,opacity=1;
@@ -163,9 +163,9 @@ async function loadData(){
 let uploadType='pdf';
 function openUpload(t){
   uploadType=t;
-  document.getElementById('up-title').textContent=t==='pdf'?'Add PDF':'Add PPTX';
-  document.getElementById('up-hint').textContent=t==='pdf'?'Accepts PDF files':'Accepts PPTX / PPT files';
-  document.getElementById('fi').accept=t==='pdf'?'.pdf':'.pptx,.ppt';
+  document.getElementById('up-title').textContent={pdf:'Add PDF',epub:'Add EPUB',any:'Add a file'}[t]||'Add PPTX';
+  document.getElementById('up-hint').textContent={pdf:'Accepts PDF files',epub:'Accepts EPUB books',any:'Accepts PDF, PPTX and EPUB files'}[t]||'Accepts PPTX / PPT files';
+  document.getElementById('fi').accept={pdf:'.pdf',epub:'.epub',any:'.pdf,.pptx,.ppt,.epub'}[t]||'.pptx,.ppt';
   document.getElementById('up-prog-wrap').style.display='none';
   document.getElementById('upload-modal').classList.add('open');
 }
@@ -177,8 +177,13 @@ function handleFile(e){const f=e.target.files[0];if(f)processUpload(f);e.target.
 
 async function processUpload(file){
   const ext=file.name.split('.').pop().toLowerCase();
+  const type=uploadType!=='any'?uploadType:ext==='pdf'?'pdf':ext==='epub'?'epub':['pptx','ppt'].includes(ext)?'pptx':null;
+  if(!type){toast('Choose a PDF, PPTX or EPUB file');return}
   if(uploadType==='pdf'&&ext!=='pdf'){toast('Please select a PDF file');return}
   if(uploadType==='pptx'&&!['pptx','ppt'].includes(ext)){toast('Please select a PPTX file');return}
+  if(uploadType==='epub'&&ext!=='epub'){toast('Please select an EPUB file');return}
+
+  if(!await FolioPlan.room(file.size))return;
 
   const pw=document.getElementById('up-prog-wrap');
   const fill=document.getElementById('up-fill');
@@ -212,7 +217,7 @@ async function processUpload(file){
   fill.style.width='44%';lbl.textContent='Processing…';mb.textContent=`${totalMB} MB`;
 
   // Count pages for PDF (fast - just get numPages from doc without rendering)
-  if(uploadType==='pdf'){
+  if(type==='pdf'){
     try{
       const b64raw=base64.split(',')[1]||'';
       const b64=(b64raw+'===').slice(0,Math.ceil(b64raw.length/4)*4);
@@ -226,48 +231,11 @@ async function processUpload(file){
   }
 
   fill.style.width='65%';lbl.textContent='Uploading to cloud…';
-
-  // CRITICAL: Strip the data URL prefix BEFORE chunking.
-  // The prefix "data:application/pdf;base64," shifts the payload so chunk
-  // boundaries land mid-base64-group (every 3 raw bytes = 4 base64 chars).
-  // Chunk size MUST be divisible by 4 to avoid corrupting the binary.
-  const commaIdx=base64.indexOf(',');
-  const mimePrefix=base64.slice(0,commaIdx+1); // e.g. "data:application/pdf;base64,"
-  const rawB64=base64.slice(commaIdx+1);        // pure base64, no prefix
-
-  // 720,000 is divisible by 4 and safely under Firebase's ~1MB string limit
-  const CHUNK=720000;
-  const chunks=[];
-  for(let i=0;i<rawB64.length;i+=CHUNK){
-    chunks.push(rawB64.slice(i,i+CHUNK));
-    if(chunks.length%10===0){
-      await new Promise(r=>setTimeout(r,0));
-      fill.style.width=(65+chunks.length/Math.ceil(rawB64.length/CHUNK)*20)+'%';
-    }
-  }
-
-  fill.style.width='88%';lbl.textContent='Saving to cloud…';
-
-  // Firebase Realtime DB: write metadata first, then each chunk as its own node
-  const {db,ref,set,push}=_FB;
-  const newRef=push(ref(db,`users/${uid()}/files`));
-  const fileId=newRef.key;
-
-  // Store metadata + mime prefix so we can reconstruct the full data URL
-  await set(newRef,{
-    name:file.name,type:uploadType,size:file.size,
-    chunkCount:chunks.length,mimePrefix,
-    createdAt:Date.now(),folderId:currentFolderId||null,fav:false
-  });
-
-  // Each chunk stored under separate /chunks/ path — NOT inside /files/
-  // This means the file list listener only downloads metadata, not megabytes
-  for(let i=0;i<chunks.length;i++){
-    await set(ref(db,`users/${uid()}/chunks/${fileId}/${i}`),chunks[i]);
-    fill.style.width=(88+((i+1)/chunks.length)*11)+'%';
-    lbl.textContent=`Saving chunk ${i+1}/${chunks.length}…`;
-    await new Promise(r=>setTimeout(r,0));
-  }
+  try{
+    await FolioPlan.storeFile({name:file.name,type,size:file.size,folderId:currentFolderId||null},base64,(i,n)=>{
+      fill.style.width=(65+i/n*34)+'%';lbl.textContent=`Saving part ${i}/${n}…`;
+    });
+  }catch(e){closeUpload();toast(e.message||'Upload failed');return}
 
   fill.style.width='100%';lbl.textContent='Done!';mb.textContent='';
   pgStatus.textContent='Upload complete';
@@ -386,7 +354,7 @@ function renderFiles(){
   }
   const grid=document.getElementById('files-grid');let items=[];
   if(!currentFolderId&&(filter==='all'||filter==='folder'))allFolders.forEach(f=>{if(!search||f.name.toLowerCase().includes(search))items.push({...f,_type:'folder'})});
-  let files=allFiles.filter(f=>{if(currentFolderId)return f.folderId===currentFolderId;if(filter==='fav')return f.fav;if(filter==='pdf')return f.type==='pdf';if(filter==='pptx')return f.type==='pptx';return true});
+  let files=allFiles.filter(f=>{if(currentFolderId)return f.folderId===currentFolderId;if(filter==='fav')return f.fav;if(filter==='pdf')return f.type==='pdf';if(filter==='pptx')return f.type==='pptx';if(filter==='epub')return f.type==='epub';return true});
   if(search)files=files.filter(f=>f.name.toLowerCase().includes(search));
   if(sort==='oldest')files.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
   else if(sort==='name')files.sort((a,b)=>a.name.localeCompare(b.name));
@@ -468,10 +436,7 @@ async function ctxAction(act){
       await deleteFolder(ctxTarget);
     } else {
       const id=ctxTarget;
-      await dbDel(`users/${uid()}/files/${id}`);
-      // Remove the stored contents too, so the space is really freed.
-      await Promise.all(['chunks','annotations','bookmarks'].map(k=>dbDel(`users/${uid()}/${k}/${id}`).catch(()=>{})));
-      toast('File deleted');
+      try{await FolioPlan.removeFile(id);toast('File deleted')}catch(e){toast("Couldn't delete that file")}
     }
   }
 }
@@ -528,7 +493,7 @@ async function openFileById(id){
     } else if(rawB64.startsWith('data:')){
       data=rawB64;
     } else {
-      const mime=f.type==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+      const mime={pdf:'application/pdf',epub:'application/epub+zip'}[f.type]||'application/vnd.openxmlformats-officedocument.presentationml.presentation';
       data=`data:${mime};base64,${rawB64}`;
     }
   }
@@ -545,7 +510,7 @@ async function openFileById(id){
   }catch(e){toast('Could not validate file');return}
 
   activeFileId=id;activeFileType=f.type;activeFileObj=f;
-  if(f.type==='pdf')openPDF(f,data);else openPPTX(f,data);
+  if(f.type==='pdf')openPDF(f,data);else if(f.type==='epub')openEPUB(f,data);else openPPTX(f,data);
 }
 
 // Storage info
@@ -852,7 +817,7 @@ function closeViewer(){
   document.getElementById('viewer').classList.remove('open');
   updateReadingProgressBar();
   if(intersectObserver){intersectObserver.disconnect();intersectObserver=null;}
-  pdfDoc=null;pptxSlides=[];searchResults=[];allTextItems={};pageCanvases={};renderedPages=new Set();
+  pdfDoc=null;pptxSlides=[];searchResults=[];allTextItems={};ttsPageTexts={};pageCanvases={};renderedPages=new Set();
   activeTool=null;resetToolUI();
   const area=document.getElementById('vca');
   [...area.children].forEach(c=>{if(!c.id||c.id!=='vloading')c.remove()});
@@ -1407,7 +1372,7 @@ async function saveAnnotations(){
   if(!annotations[pg])annotations[pg]={};
   const highlights=annotations[pg].highlights;
   annotations[pg]={drawing:drawingUrl,elements,...(highlights?{highlights}:{})};
-  await dbSet(`users/${uid()}/annotations/${activeFileId}`,annotations);
+  await dbSet(`users/${uid()}/annotations/${activeFileId}/${pg}`,annotations[pg]);
   toast('Annotations saved for page '+pg);
 }
 async function clearAnnos(){
@@ -1415,7 +1380,7 @@ async function clearAnnos(){
   if(pc?.annoLayer)pc.annoLayer.innerHTML='';
   if(pc?.drawCtx)pc.drawCtx.clearRect(0,0,pc.drawCanvas.width,pc.drawCanvas.height)
   delete annotations[pg];
-  if(activeFileId)await dbSet(`users/${uid()}/annotations/${activeFileId}`,annotations);
+  if(activeFileId)await dbDel(`users/${uid()}/annotations/${activeFileId}/${pg}`);
   renderAnnoList();toast('Cleared page '+pg);
 }
 
@@ -1577,8 +1542,8 @@ function showPPTXSlide(i){
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function reEsc(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
 function fmtDate(ts){if(!ts)return'';return new Date(ts).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}
-function fIcon(t,s=18){if(t==='pdf')return`<svg width="${s}" height="${s}" fill="none" viewBox="0 0 18 18"><path d="M4 2h7l4 4v10a1 1 0 01-1 1H4a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="#e07070" stroke-width="1.4"/><path d="M11 2v4h4" stroke="#e07070" stroke-width="1.2"/><path d="M6 9h6M6 12h4" stroke="#e07070" stroke-width="1.2" stroke-linecap="round"/></svg>`;return`<svg width="${s}" height="${s}" fill="none" viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="11" rx="1.5" stroke="#c8a96e" stroke-width="1.4"/><path d="M5 11.5h8" stroke="#c8a96e" stroke-width="1.3" stroke-linecap="round"/><path d="M9 14.5v1.5" stroke="#c8a96e" stroke-width="1.3" stroke-linecap="round"/><path d="M6 14.5h6" stroke="#c8a96e" stroke-width="1.3" stroke-linecap="round"/></svg>`}
-function fThumb(t){if(t==='pdf')return`<svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="8" y="4" width="22" height="30" rx="4" fill="rgba(224,85,85,.1)" stroke="rgba(224,85,85,.45)" stroke-width="1.8"/><path d="M24 4v8h7" stroke="rgba(224,85,85,.45)" stroke-width="1.5"/><path d="M12 16h16M12 21h12M12 26h8" stroke="rgba(224,85,85,.45)" stroke-width="1.5" stroke-linecap="round"/></svg>`;return`<svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="4" y="8" width="36" height="24" rx="3" fill="rgba(200,169,110,.1)" stroke="rgba(200,169,110,.45)" stroke-width="1.8"/><path d="M12 34h20" stroke="rgba(200,169,110,.45)" stroke-width="1.5" stroke-linecap="round"/><path d="M22 32v2" stroke="rgba(200,169,110,.45)" stroke-width="1.5" stroke-linecap="round"/><path d="M10 28l5-10 4 6 3-4 5 8" stroke="rgba(200,169,110,.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
+function fIcon(t,s=18){if(t==='epub')return`<svg width="${s}" height="${s}" fill="none" viewBox="0 0 18 18" stroke="#6cbf7a" stroke-width="1.4" stroke-linejoin="round"><path d="M9 4.5C7.5 3.3 5 3 2.5 3.4v10.4c2.5-.4 5-.1 6.5 1.1 1.5-1.2 4-1.5 6.5-1.1V3.4C13 3 10.5 3.3 9 4.5zM9 4.5v10.4"/></svg>`;if(t==='pdf')return`<svg width="${s}" height="${s}" fill="none" viewBox="0 0 18 18"><path d="M4 2h7l4 4v10a1 1 0 01-1 1H4a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="#e07070" stroke-width="1.4"/><path d="M11 2v4h4" stroke="#e07070" stroke-width="1.2"/><path d="M6 9h6M6 12h4" stroke="#e07070" stroke-width="1.2" stroke-linecap="round"/></svg>`;return`<svg width="${s}" height="${s}" fill="none" viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="11" rx="1.5" stroke="#c8a96e" stroke-width="1.4"/><path d="M5 11.5h8" stroke="#c8a96e" stroke-width="1.3" stroke-linecap="round"/><path d="M9 14.5v1.5" stroke="#c8a96e" stroke-width="1.3" stroke-linecap="round"/><path d="M6 14.5h6" stroke="#c8a96e" stroke-width="1.3" stroke-linecap="round"/></svg>`}
+function fThumb(t){if(t==='epub')return`<svg width="44" height="44" fill="none" viewBox="0 0 44 44" stroke="rgba(108,191,122,.6)" stroke-width="1.8" stroke-linejoin="round"><path d="M22 12c-3.5-3-9-3.7-15-2.8v24c6-.9 11.500-.2 15 2.8 3.5-3 9-3.7 15-2.8v-24c-6-.9-11.500-.2-15 2.8zM22 12v24" fill="rgba(108,191,122,.1)"/></svg>`;if(t==='pdf')return`<svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="8" y="4" width="22" height="30" rx="4" fill="rgba(224,85,85,.1)" stroke="rgba(224,85,85,.45)" stroke-width="1.8"/><path d="M24 4v8h7" stroke="rgba(224,85,85,.45)" stroke-width="1.5"/><path d="M12 16h16M12 21h12M12 26h8" stroke="rgba(224,85,85,.45)" stroke-width="1.5" stroke-linecap="round"/></svg>`;return`<svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="4" y="8" width="36" height="24" rx="3" fill="rgba(200,169,110,.1)" stroke="rgba(200,169,110,.45)" stroke-width="1.8"/><path d="M12 34h20" stroke="rgba(200,169,110,.45)" stroke-width="1.5" stroke-linecap="round"/><path d="M22 32v2" stroke="rgba(200,169,110,.45)" stroke-width="1.5" stroke-linecap="round"/><path d="M10 28l5-10 4 6 3-4 5 8" stroke="rgba(200,169,110,.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
 
 let toastT;function toast(m){const el=document.getElementById('toast');el.textContent=m;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2800)}
 
@@ -1680,6 +1645,7 @@ function resolveTTSVoice(profile){
 }
 
 async function ttsGetPageText(pg){
+  if(activeFileType!=='pdf')return pptxTexts[pg-1]||'';
   if(ttsPageTexts[pg])return ttsPageTexts[pg];
   if(!pdfDoc)return '';
   if(!allTextItems[pg]){
@@ -1739,7 +1705,7 @@ function ttsPreprocess(sentence){
 }
 
 async function ttsPlay(){
-  if(!pdfDoc&&activeFileType!=='pptx'){toast('No document open');return}
+  if(!pdfDoc&&!pptxSlides.length){toast('No document open');return}
   if(ttsPaused&&ttsSpeaking){speechSynthesis.resume();ttsPaused=false;ttsSetPlayingState(true);return}
   speechSynthesis.cancel();
   ttsSpeaking=false;ttsPaused=false;ttsQueue=[];ttsQueueIdx=0;
@@ -1751,9 +1717,11 @@ async function ttsPlay(){
     fullText=window.getSelection()?.toString()||'';
     if(!fullText){toast('Select some text first');return}
   } else if(scope==='page'){
-    fullText=await ttsGetPageText(pdfPage);
+    fullText=await ttsGetPageText(activeFileType!=='pdf'?pptxCurrent+1:pdfPage);
   } else if(scope==='doc'){
-    for(let pg=pdfPage;pg<=Math.min(pdfTotal,pdfPage+50);pg++){
+    const first=activeFileType!=='pdf'?pptxCurrent+1:pdfPage;
+    const total=activeFileType!=='pdf'?pptxSlides.length:pdfTotal;
+    for(let pg=first;pg<=Math.min(total,first+50);pg++){
       fullText+=(await ttsGetPageText(pg))+'\n\n';
     }
   }
@@ -1876,13 +1844,10 @@ async function handleFolderExplorer(e){
   if(!files.length)return;
 
   // Filter to supported formats
-  const supported=files.filter(f=>{
-    const ext=f.name.split('.').pop().toLowerCase();
-    return['pdf','pptx','ppt'].includes(ext);
-  });
+  const supported=files.filter(f=>['pdf','pptx','ppt','epub'].includes(f.name.split('.').pop().toLowerCase()));
 
   if(!supported.length){
-    toast('No PDF or PPTX files found. Please select supported files.');
+    toast('No PDF, PPTX or EPUB files found. Please select supported files.');
     return;
   }
 
@@ -1953,7 +1918,9 @@ async function handleFolderExplorer(e){
 
 async function importSingleFile(file,folderId){
   const ext=file.name.split('.').pop().toLowerCase();
-  const type=['pdf'].includes(ext)?'pdf':'pptx';
+  const type=ext==='pdf'?'pdf':ext==='epub'?'epub':'pptx';
+
+  if(!await FolioPlan.room(file.size))throw new Error('Not enough storage left');
 
   // Read file as data URL
   const base64=await new Promise((res,rej)=>{
@@ -1963,30 +1930,9 @@ async function importSingleFile(file,folderId){
     r.readAsDataURL(file);
   });
 
-  // Strip prefix and chunk
-  const commaIdx=base64.indexOf(',');
-  const mimePrefix=base64.slice(0,commaIdx+1);
-  const rawB64=base64.slice(commaIdx+1);
-  const CHUNK=720000;
-  const chunks=[];
-  for(let i=0;i<rawB64.length;i+=CHUNK)chunks.push(rawB64.slice(i,i+CHUNK));
-
-  const{db,ref,set,push}=_FB;
-  const newRef=push(ref(db,`users/${uid()}/files`));
-  const fileId=newRef.key;
-
-  await set(newRef,{
-    name:file.name,type,size:file.size,
-    chunkCount:chunks.length,mimePrefix,
-    createdAt:Date.now(),folderId,fav:false
+  await FolioPlan.storeFile({name:file.name,type,size:file.size,folderId},base64,(i,n)=>{
+    document.getElementById('fi-current').textContent=`${file.name} — part ${i}/${n}`;
   });
-
-  for(let i=0;i<chunks.length;i++){
-    await set(ref(db,`users/${uid()}/chunks/${fileId}/${i}`),chunks[i]);
-    // Update progress text
-    document.getElementById('fi-current').textContent=`${file.name} — chunk ${i+1}/${chunks.length}`;
-    await new Promise(r=>setTimeout(r,0));
-  }
 }
 
 // ═══════════════════════════════════════════════════

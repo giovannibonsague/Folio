@@ -25,8 +25,23 @@ The user ID is the "User UID" in Firebase console > Authentication. The account 
 
     npx wrangler d1 execute folio-ai --remote --command "UPDATE users SET tier='pro' WHERE user_id='THE_UID'"
 
-When checkout is added, its server-side webhook should set `tier`, `tier_expires_at` and
-`period_anchor` (subscription start, in milliseconds).
+Paying customers are upgraded automatically by the Stripe webhook (below).
+
+## Checkout (Stripe)
+1. Update the database tables: `npx wrangler d1 execute folio-ai --remote --file=schema.sql`
+2. In Stripe (start in test mode) create products Pro ($4 monthly, $24 yearly) and Ultra ($9 monthly,
+   $60 yearly). Put the four `price_...` IDs in `wrangler.toml`.
+3. Turn on the customer portal (Settings > Billing > Customer portal) and allow switching between these prices.
+4. Add a webhook endpoint `https://YOUR-WORKER/api/billing/webhook` for `checkout.session.completed`,
+   `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`.
+5. `npx wrangler secret put STRIPE_SECRET_KEY` and `npx wrangler secret put STRIPE_WEBHOOK_SECRET`
+6. `npx wrangler deploy`, then test a purchase with Stripe's test card before switching to live keys.
+
+## Storage limits for paid plans
+The database rules in `../rules/database.rules.json` cap every account at 40 MB unless the Worker records a
+larger allowance. To let it do that, create a key in Firebase console > Project settings > Service accounts,
+run `npx wrangler secret put FIREBASE_SERVICE_ACCOUNT`, paste the whole JSON file at the prompt, and then
+delete the downloaded file. Never commit it.
 
 ## Limits
 | | Free | Pro | Ultra |
@@ -40,6 +55,8 @@ All plans: 10 requests a minute. `DAILY_GLOBAL_LIMIT` caps total daily AI calls 
 ## API
 - `POST /api/ai/study` with `{ action, documentId, contextText, userQuery, targetCount, deckId | newDeckName, chunks }`
 - `GET /api/ai/usage`
+- `POST /api/billing/checkout` `{ plan, interval }`, `POST /api/billing/portal`, `POST /api/billing/webhook` (Stripe)
+- `DELETE /api/account` (cancels billing and erases server data)
 - `GET|POST /api/decks`, `DELETE /api/decks/:id`, `GET|POST /api/decks/:id/cards`
 
 Errors are `{ error, message, upgrade? }`: 402 means an upgrade is needed, 429 means a limit that upgrading
