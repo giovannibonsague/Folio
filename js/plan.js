@@ -129,7 +129,42 @@ gate('openExtractModal', 'extract');
 gate('openFolderExplorer', 'folders');
 gate('handleFolderExplorer', 'folders');
 const basicLoad = loadData;
-loadData = (...args) => { const result = basicLoad(...args); tier(true); return result; };
+loadData = (...args) => { const result = basicLoad(...args); tier(true); setTimeout(migrate, 4000); return result; };
+
+// Older uploads kept the whole document inside the file list, so every page load downloaded all of it.
+// Each one is moved into separate pieces, then removed from the list, one document at a time.
+let migrating = false;
+async function migrate() {
+  if (migrating || !uid() || !navigator.onLine) return;
+  const legacy = allFiles.find(f => f.data || f.chunks);
+  if (!legacy) return;
+  migrating = true;
+  try {
+    await (navigator.locks ? navigator.locks.request('folio-migrate', { ifAvailable: true }, lock => lock && move(legacy)) : move(legacy));
+  } catch (e) { console.warn('Moving an older file failed', e); return; } finally { migrating = false; }
+  setTimeout(migrate, 500);
+}
+async function move(file) {
+  const id = file.id;
+  let raw = file.data || '';
+  if (!raw) {
+    const c = file.chunks;
+    raw = Array.isArray(c) ? c.join('') : Object.keys(c || {}).sort((a, b) => a - b).map(k => c[k]).join('');
+  }
+  let prefix = file.mimePrefix || '';
+  if (raw.startsWith('data:')) { const comma = raw.indexOf(','); prefix = raw.slice(0, comma + 1); raw = raw.slice(comma + 1); }
+  const fields = { data: null, chunks: null };
+  if (prefix) fields.mimePrefix = prefix;
+  const have = await dbGet(`users/${uid()}/chunks/${id}`);
+  if (!have) {
+    if (raw.length < 100) return _FB.update(_FB.ref(_FB.db, `users/${uid()}/files/${id}`), fields); // nothing worth keeping
+    const CHUNK = 720000, count = Math.ceil(raw.length / CHUNK);
+    for (let i = 0; i < count; i++) await putChunk(id, i, raw.slice(i * CHUNK, (i + 1) * CHUNK));
+    fields.chunkCount = count;
+  }
+  // Only after every piece is saved is the old copy removed.
+  await _FB.update(_FB.ref(_FB.db, `users/${uid()}/files/${id}`), fields);
+}
 
 window.FolioPlan = { PLANS, tier, allow, room, upsell, storeFile, removeFile, used,
   hold: bytes => { pending += bytes; return () => { pending -= bytes; }; } };
