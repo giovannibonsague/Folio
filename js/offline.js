@@ -78,18 +78,20 @@ loadData = (...args) => {
   const id = uid();
   if (!id) return basicLoad(...args);
   let arrived = false;
+  // Reuses the library the app already loaded, instead of opening a second live connection to the database.
   if (watching !== id) {
     watching = id;
-    for (const kind of ['files', 'folders']) _FB.onValue(_FB.ref(_FB.db, `users/${id}/${kind}`), async snapshot => {
+    setInterval(async () => {
+      if (uid() !== id || !allFiles.length && !allFolders.length) return;
+      const strip = list => Object.fromEntries(list.map(({ id: key, ...rest }) => [key, rest]));
+      write(`users/${id}/files`, strip(allFiles.map(({ data, ...f }) => f)));
+      write(`users/${id}/folders`, strip(allFolders));
       arrived = true;
-      const value = snapshot.val() || {};
-      write(`users/${id}/${kind}`, value);
-      if (kind !== 'files') return;
       for (const key of await keys()) {
         const m = typeof key === 'string' && key.startsWith(`users/${id}/`) && /\/(?:chunks|annotations|bookmarks|progress)\/([^/]+)$/.exec(key);
-        if (m && !value[m[1]]) drop(key);
+        if (m && !allFiles.some(f => f.id === m[1])) drop(key);
       }
-    }, () => {});
+    }, 15000);
   }
   setTimeout(async () => {
     if (arrived || allFiles.length || uid() !== id) return;
