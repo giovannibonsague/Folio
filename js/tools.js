@@ -147,7 +147,7 @@ function rubAt(x, y) {
   if (!slide()) { const n = window.FolioReader.eraseAt(x, y); if (n) touched.add(n); }
 }
 for (const type of ['mousedown', 'touchstart']) viewer.addEventListener(type, e => {
-  if (activeTool !== 'eraser' || !e.target.closest('#vca,#pptx-area')) return;
+  if (activeTool !== 'eraser' || !e.target.closest('#vca,#pptx-area,#epub-area')) return;
   erasing = true;
   rubbed = null;
   const key = pageUnder(e.target);
@@ -238,10 +238,18 @@ ruler.id = 'line-reader';
 ruler.innerHTML = '<i class="lr-top"></i><i class="lr-band"></i><i class="lr-bottom"></i>';
 document.body.append(ruler);
 let lineOn = false, lineY = 0, band = null;
-const area = () => $(slide() ? 'pptx-area' : 'vca');
+const area = () => $(slide() ? 'pptx-area' : activeFileType === 'epub' ? 'epub-scroll' : 'vca');
 // Every line of text currently laid out, top to bottom, in screen coordinates.
 function textLines() {
   const view = area().getBoundingClientRect(), boxes = [];
+  if (activeFileType === 'epub') {
+    const walker = document.createTreeWalker($('epub-page'), NodeFilter.SHOW_TEXT), range = document.createRange();
+    while (walker.nextNode()) {
+      const box = walker.currentNode.parentElement.getBoundingClientRect();
+      if (box.bottom < view.top - view.height || box.top > view.bottom + view.height || !walker.currentNode.data.trim()) continue;
+      range.selectNodeContents(walker.currentNode); boxes.push(...range.getClientRects());
+    }
+  }
   area().querySelectorAll('.pdf-page-wrap').forEach(wrap => {
     const page = wrap.getBoundingClientRect();
     if (page.bottom < view.top - view.height || page.top > view.bottom + view.height) return;

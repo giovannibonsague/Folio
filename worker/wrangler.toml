@@ -20,6 +20,6 @@ STRIPE_PRICE_ULTRA_YEAR = ""
 [[d1_databases]]
 binding = "DB"
 database_name = "folio-ai"
-database_id = "PASTE_YOUR_DATABASE_ID"
+database_id = "d17161b4-d53c-4862-ab57-9b881787aa33"
 
 # The OpenAI key is a secret, never put it here:  npx wrangler secret put OPENAI_API_KEY

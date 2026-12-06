@@ -1,0 +1,95 @@
+// Offline reading and installing: keeps a copy of the file list and recently opened documents on this device.
+(() => {
+const DB = 'folio-offline', KEPT = 8, LARGEST = 80e6;
+let handle = null;
+const open = () => handle || (handle = new Promise((resolve, reject) => {
+  const request = indexedDB.open(DB, 1);
+  request.onupgradeneeded = () => request.result.createObjectStore('data');
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+}));
+async function store(mode, act) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('data', mode), result = act(tx.objectStore('data'));
+    tx.oncomplete = () => resolve(result.result);
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+}
+const read = key => store('readonly', s => s.get(key)).catch(() => undefined);
+const write = (key, value) => store('readwrite', s => s.put(value, key)).catch(() => {});
+const drop = key => store('readwrite', s => s.delete(key)).catch(() => {});
+const keys = () => store('readonly', s => s.getAllKeys()).catch(() => []);
+
+// What is worth keeping for reading without a connection.
+const WORTH = /^users\/[^/]+\/(chunks|annotations|bookmarks|progress)(\/[^/]+)?$|^users\/[^/]+\/notes$/;
+async function keep(path, value) {
+  const chunks = /^(users\/[^/]+\/)chunks\/([^/]+)$/.exec(path);
+  if (!chunks) return value === null ? drop(path) : write(path, value);
+  if (!value || Object.values(value).reduce((n, c) => n + (c?.length || 0), 0) > LARGEST) return;
+  await write(path, value);
+  const index = chunks[1] + 'recent';
+  const recent = [path, ...((await read(index)) || []).filter(p => p !== path)];
+  await Promise.all(recent.slice(KEPT).map(drop));
+  await write(index, recent.slice(0, KEPT));
+}
+const basicGet = dbGet;
+dbGet = async path => {
+  if (!WORTH.test(path)) return basicGet(path);
+  if (!navigator.onLine) {
+    const copy = await read(path);
+    if (copy === undefined && path.includes('/chunks/')) toast("This document isn't saved for offline reading yet");
+    return copy ?? null;
+  }
+  try {
+    const value = await basicGet(path);
+    keep(path, value);
+    return value;
+  } catch (e) {
+    const copy = await read(path);
+    if (copy !== undefined) return copy;
+    throw e;
+  }
+};
+
+// The library itself, so the home page isn't empty without a connection.
+let watching = null;
+const basicLoad = loadData;
+loadData = (...args) => {
+  const id = uid();
+  if (!id) return basicLoad(...args);
+  let arrived = false;
+  if (watching !== id) {
+    watching = id;
+    for (const kind of ['files', 'folders']) _FB.onValue(_FB.ref(_FB.db, `users/${id}/${kind}`), async snapshot => {
+      arrived = true;
+      const value = snapshot.val() || {};
+      write(`users/${id}/${kind}`, value);
+      if (kind !== 'files') return;
+      for (const key of await keys()) {
+        const m = typeof key === 'string' && key.startsWith(`users/${id}/`) && /\/(?:chunks|annotations|bookmarks|progress)\/([^/]+)$/.exec(key);
+        if (m && !value[m[1]]) drop(key);
+      }
+    }, () => {});
+  }
+  setTimeout(async () => {
+    if (arrived || allFiles.length || uid() !== id) return;
+    const [files, folders] = await Promise.all([read(`users/${id}/files`), read(`users/${id}/folders`)]);
+    if (arrived || !files) return;
+    allFiles = Object.entries(files).map(([key, f]) => ({ id: key, ...f })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    allFolders = Object.entries(folders || {}).map(([key, f]) => ({ id: key, ...f }));
+    renderDash(); renderNavFolders();
+    if (curPage === 'files') renderFiles();
+    toast("You're offline. Showing your saved library.");
+  }, navigator.onLine ? 6000 : 300);
+  // The role lookup inside fails harmlessly without a connection.
+  return Promise.resolve(basicLoad(...args)).catch(e => { if (navigator.onLine) throw e; });
+};
+
+const clear = () => store('readwrite', s => s.clear()).catch(() => {});
+const basicOut = doSignOut;
+doSignOut = async () => { await clear(); return basicOut(); };
+window.FolioOffline = { clear };
+addEventListener('offline', () => toast("You're offline. Recently opened documents still work."));
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

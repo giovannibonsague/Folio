@@ -51,8 +51,8 @@ async function api(path, { method, body } = {}) {
 }
 
 // ── Reading the open document ──
-const isSlides = () => activeFileType === 'pptx';
-const unit = () => isSlides() ? 'Slide' : 'Page';
+const isSlides = () => activeFileType !== 'pdf'; // slides, or the chapters of a book
+const unit = () => ({ pptx: 'Slide', epub: 'Chapter' })[activeFileType] || 'Page';
 const total = () => isSlides() ? pptxSlides.length : (pdfDoc?.numPages || 0);
 const current = () => isSlides() ? pptxCurrent + 1 : pdfPage;
 const textOf = async n => isSlides() ? (pptxTexts[n - 1] || '') : ttsGetPageText(n);
@@ -98,8 +98,7 @@ async function documentChunks() {
 // ── Panel ──
 function build() {
   const trigger = h('button', { id: 'ai-btn', class: 'ai-btn', onclick: () => open('chat_document') }, icon('spark', 14), 'AI Study');
-  const share = document.querySelector('#viewer [onclick="openShareModal()"]');
-  share.parentNode.insertBefore(trigger, share);
+  document.querySelector('#viewer [onclick="openFlashcards()"]').before(trigger);
 
   const panel = h('aside', { id: 'ai-panel', 'aria-label': 'AI Study' },
     h('div', { class: 'ai-head' }, h('strong', {}, icon('spark'), 'AI Study'), h('button', { class: 'ai-x', 'aria-label': 'Close', onclick: close }, icon('close'))),
@@ -418,7 +417,7 @@ async function sendChat() {
     const res = await api('/api/ai/study', { body: {
       action: 'chat_document', documentId, userQuery: refs.length ? `${question}\n(This is about the highlighted passage.)` : question,
       history: target.messages.slice(-6).map(m => ({ role: m.role, text: m.text.slice(0, 600) })),
-      chunks: picked.map(c => ({ [isSlides() ? 'slide' : 'page']: c.n, text: c.text })),
+      chunks: picked.map(c => ({ [activeFileType === 'pptx' ? 'slide' : 'page']: c.n, text: c.text })),
     } });
     target.messages.push({ role: 'user', text: question, ...(quote ? { quote: quote.slice(0, 300) } : {}) }, { role: 'ai', text: res.result });
     target.messages.splice(0, Math.max(0, target.messages.length - 100));
