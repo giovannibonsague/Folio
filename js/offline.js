@@ -22,7 +22,7 @@ const drop = key => store('readwrite', s => s.delete(key)).catch(() => {});
 const keys = () => store('readonly', s => s.getAllKeys()).catch(() => []);
 
 // What is worth keeping for reading without a connection.
-const WORTH = /^users\/[^/]+\/(chunks|annotations|bookmarks|progress)(\/[^/]+)?$|^users\/[^/]+\/notes$/;
+const WORTH = /^users\/[^/]+\/(chunks|annotations|drawings|bookmarks|progress)(\/[^/]+)?$|^users\/[^/]+\/notes$/;
 async function keep(path, value) {
   const chunks = /^(users\/[^/]+\/)chunks\/([^/]+)$/.exec(path);
   if (!chunks) return value === null ? drop(path) : write(path, value);
@@ -67,7 +67,7 @@ async function patch(path, value) {
   for (let n = parts.length - 1; n >= 3; n--) {
     const key = parts.slice(0, n).join('/');
     if (!WORTH.test(key)) continue;
-    const copy = await read(key);
+    let copy = await read(key);
     if (copy === undefined) return;
     const rest = parts.slice(n);
     let node = copy = copy && typeof copy === 'object' ? copy : {};
@@ -77,8 +77,8 @@ async function patch(path, value) {
   }
 }
 const basicSet = dbSet, basicDel = dbDel;
-dbSet = async (path, value) => { patch(path, value); return basicSet(path, value); };
-dbDel = async path => { patch(path, null); sessionDocs.delete(path); drop(path); return basicDel(path); };
+dbSet = async (path, value) => { patch(path, value).catch(() => {}); return basicSet(path, value); };
+dbDel = async path => { patch(path, null).catch(() => {}); sessionDocs.delete(path); drop(path); return basicDel(path); };
 
 // The library itself, so the home page isn't empty without a connection.
 let watching = null;
@@ -97,7 +97,7 @@ loadData = (...args) => {
       write(`users/${id}/folders`, strip(allFolders));
       arrived = true;
       for (const key of await keys()) {
-        const m = typeof key === 'string' && key.startsWith(`users/${id}/`) && /\/(?:chunks|annotations|bookmarks|progress)\/([^/]+)$/.exec(key);
+        const m = typeof key === 'string' && key.startsWith(`users/${id}/`) && /\/(?:chunks|annotations|drawings|bookmarks|progress)\/([^/]+)$/.exec(key);
         if (m && !allFiles.some(f => f.id === m[1])) drop(key);
       }
     }, 15000);

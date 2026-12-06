@@ -120,7 +120,7 @@ async function storeFile(meta, base64, progress) {
 async function removeFile(id) {
   await freeChunks(id);
   await dbDel(`users/${uid()}/files/${id}`);
-  await Promise.all(['chunks', 'annotations', 'bookmarks', 'progress'].map(k => dbDel(`users/${uid()}/${k}/${id}`).catch(() => {})));
+  await Promise.all(['chunks', 'annotations', 'drawings', 'bookmarks', 'progress'].map(k => dbDel(`users/${uid()}/${k}/${id}`).catch(() => {})));
 }
 // Paid features that run in the browser.
 const gate = (name, feature) => { const original = window[name]; window[name] = async (...args) => { if (await allow(feature)) return original(...args); }; };
@@ -137,11 +137,29 @@ let migrating = false;
 async function migrate() {
   if (migrating || !uid() || !navigator.onLine) return;
   const legacy = allFiles.find(f => f.data || f.chunks);
-  if (!legacy) return;
+  if (!legacy) return drawings();
   migrating = true;
   try {
     await (navigator.locks ? navigator.locks.request('folio-migrate', { ifAvailable: true }, lock => lock && move(legacy)) : move(legacy));
   } catch (e) { console.warn('Moving an older file failed', e); return; } finally { migrating = false; }
+  setTimeout(migrate, 500);
+}
+// Drawings saved before they had their own place are moved out of each file's notes, one file at a time.
+async function drawings() {
+  const u = uid(), mark = id => `folio_dr_${u}_${id}`;
+  const next = allFiles.find(f => !localStorage.getItem(mark(f.id)));
+  if (!next || migrating) return;
+  migrating = true;
+  try {
+    const notes = (await dbGet(`users/${u}/annotations/${next.id}`)) || {};
+    for (const [n, page] of Object.entries(notes)) {
+      if (!page?.drawing) continue;
+      const { drawing, ...rest } = page;
+      await dbSet(`users/${u}/drawings/${next.id}/${n}`, drawing);
+      await (Object.keys(rest).length ? dbSet(`users/${u}/annotations/${next.id}/${n}`, rest) : dbDel(`users/${u}/annotations/${next.id}/${n}`));
+    }
+    localStorage.setItem(mark(next.id), '1');
+  } catch (e) { console.warn('Moving drawings failed', e); return; } finally { migrating = false; }
   setTimeout(migrate, 500);
 }
 async function move(file) {

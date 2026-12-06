@@ -625,6 +625,7 @@ async function openPDF(file,dataUrl){
     pdfScale=fitScale();zoomPercent=0;
 
     annotations=await dbGet(`users/${uid()}/annotations/${activeFileId}`)||{};
+    await loadDrawings();
 
     // Build all page placeholder divs
     buildPagePlaceholders();
@@ -1384,15 +1385,30 @@ async function saveAnnotations(){
   if(!annotations[pg])annotations[pg]={};
   const highlights=annotations[pg].highlights;
   annotations[pg]={drawing:drawingUrl,elements,...(highlights?{highlights}:{})};
-  await dbSet(`users/${uid()}/annotations/${activeFileId}/${pg}`,annotations[pg]);
+  await putPage(pg);
   toast('Annotations saved for page '+pg);
+}
+// Pen drawings are large, so they live apart from the small highlight and text data and only load for the open file.
+async function putPage(pg){
+  const file=activeFileId,u=uid(),a=annotations[pg];
+  if(!a)return Promise.all([dbDel(`users/${u}/annotations/${file}/${pg}`),dbDel(`users/${u}/drawings/${file}/${pg}`)]);
+  const{drawing,...rest}=a;
+  return Promise.all([
+    drawing?dbSet(`users/${u}/drawings/${file}/${pg}`,drawing):dbDel(`users/${u}/drawings/${file}/${pg}`),
+    Object.keys(rest).length?dbSet(`users/${u}/annotations/${file}/${pg}`,rest):dbDel(`users/${u}/annotations/${file}/${pg}`)]);
+}
+async function loadDrawings(){
+  const file=activeFileId,drawn=await dbGet(`users/${uid()}/drawings/${file}`)||{},old=[];
+  for(const[n,url]of Object.entries(drawn))(annotations[n]??={}).drawing=url;
+  for(const n of Object.keys(annotations))if(annotations[n]?.drawing&&!drawn[n])old.push(n); // saved before drawings had their own place
+  for(const n of old)await putPage(n).catch(()=>{});
 }
 async function clearAnnos(){
   const pg=pdfPage;const pc=pageCanvases[pg];
   if(pc?.annoLayer)pc.annoLayer.innerHTML='';
   if(pc?.drawCtx)pc.drawCtx.clearRect(0,0,pc.drawCanvas.width,pc.drawCanvas.height)
   delete annotations[pg];
-  if(activeFileId)await dbDel(`users/${uid()}/annotations/${activeFileId}/${pg}`);
+  if(activeFileId)await putPage(pg);
   renderAnnoList();toast('Cleared page '+pg);
 }
 

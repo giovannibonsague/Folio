@@ -37,7 +37,7 @@ $('plan-manage').onclick = async () => {
 };
 $('del-start').onclick = () => { $('del-form').hidden = false; $('del-start').hidden = true; $('del-pass').focus(); };
 $('del-cancel').onclick = () => { $('del-form').hidden = true; $('del-start').hidden = false; $('del-pass').value = ''; };
-const FOLIO_DATA = ['files', 'chunks', 'folders', 'notes', 'annotations', 'bookmarks', 'history', 'aiChats', 'profile', 'progress', 'srs'];
+const FOLIO_DATA = ['files', 'chunks', 'folders', 'notes', 'annotations', 'drawings', 'bookmarks', 'history', 'aiChats', 'profile', 'progress', 'srs'];
 $('del-form').onsubmit = async e => {
   e.preventDefault();
   const say = t => { $('del-msg').textContent = t; };
