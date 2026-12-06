@@ -1,6 +1,6 @@
 // Offline reading and installing: keeps a copy of the file list and recently opened documents on this device.
 (() => {
-const DB = 'folio-offline', KEPT = 8, LARGEST = 80e6;
+const DB = 'folio-offline', KEPT = 12, LARGEST = 80e6;
 let handle = null;
 const open = () => handle || (handle = new Promise((resolve, reject) => {
   const request = indexedDB.open(DB, 1);
@@ -34,6 +34,7 @@ async function keep(path, value) {
   await write(index, recent.slice(0, KEPT));
 }
 const basicGet = dbGet;
+const sessionDocs = new Map();
 dbGet = async path => {
   if (!WORTH.test(path)) return basicGet(path);
   if (!navigator.onLine) {
@@ -41,8 +42,16 @@ dbGet = async path => {
     if (copy === undefined && path.includes('/chunks/')) toast("This document isn't saved for offline reading yet");
     return copy ?? null;
   }
+  // A document's pieces never change once saved, so a copy kept on this device is used instead of downloading it again.
+  const isDoc = /\/chunks\/[^/]+$/.test(path);
+  if (isDoc) {
+    if (sessionDocs.has(path)) return sessionDocs.get(path);
+    const copy = await read(path);
+    if (copy) { sessionDocs.set(path, copy); return copy; }
+  }
   try {
     const value = await basicGet(path);
+    if (isDoc && value) sessionDocs.set(path, value);
     keep(path, value);
     return value;
   } catch (e) {
@@ -69,7 +78,7 @@ async function patch(path, value) {
 }
 const basicSet = dbSet, basicDel = dbDel;
 dbSet = async (path, value) => { patch(path, value); return basicSet(path, value); };
-dbDel = async path => { patch(path, null); return basicDel(path); };
+dbDel = async path => { patch(path, null); sessionDocs.delete(path); drop(path); return basicDel(path); };
 
 // The library itself, so the home page isn't empty without a connection.
 let watching = null;

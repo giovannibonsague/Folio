@@ -48,6 +48,11 @@ const FolioPicker = (() => {
         ok.disabled = !chosen.size;
         count.textContent = multi && chosen.size ? `${chosen.size} selected` : '';
       }
+      let shown = 24, current = [], holder = null;
+      body.addEventListener('scroll', () => {
+        if (!holder || shown >= current.length || body.scrollTop + body.clientHeight < body.scrollHeight - 300) return;
+        holder.append(...current.slice(shown, shown + 24).map(card)); shown += 24; mark();
+      });
       function draw() {
         bar?.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
         let list = items.filter(i => !query || `${i.title} ${i.sub}`.toLowerCase().includes(query));
@@ -63,8 +68,9 @@ const FolioPicker = (() => {
               el('button', { class: 'pk-item pk-folder', 'data-folder': f.id, onclick: () => { folder = f.id; draw(); } }, markup('', FOLDER), el('span', { class: 'pk-text' }, el('strong', {}, f.name))))));
           }
         }
-        if (list.length) parts.push(el('div', { class: tabs ? 'pk-grid' : 'pk-list' }, ...list.map(card)));
-        else if (!parts.some(p => p.className === 'pk-grid')) parts.push(el('p', { class: 'pk-empty' }, query ? 'No matches.' : empty));
+        shown = 24; current = list;
+        if (list.length) { holder = el('div', { class: tabs ? 'pk-grid' : 'pk-list' }, ...list.slice(0, shown).map(card)); parts.push(holder); }
+        else { holder = null; if (!parts.some(p => p.className === 'pk-grid')) parts.push(el('p', { class: 'pk-empty' }, query ? 'No matches.' : empty)); }
         body.replaceChildren(...parts);
         mark();
       }
