@@ -288,6 +288,14 @@ function renderNavFolders(){
 }
 
 // ═══ DASHBOARD ═══
+// Long lists load a screenful at a time and fetch more as you scroll.
+let filesLimit=30,filesSig='',dashLimit=8;
+function moreOnScroll(host,more){
+  host.querySelector('.load-more')?.remove();
+  const s=document.createElement('div');s.className='load-more';s.style.cssText='grid-column:1/-1;height:2px';host.append(s);
+  const io=new IntersectionObserver(e=>{if(e[0].isIntersecting){io.disconnect();more()}},{rootMargin:'500px'});io.observe(s);
+}
+const keepShown=(host,count)=>[...host.children].slice(0,count).forEach(c=>{c.style.animation='none'});
 function renderDash(){
   if(curPage!=='dashboard')return;
   document.getElementById('s-total').textContent=allFiles.length;
@@ -317,7 +325,7 @@ function renderDash(){
   });
 
   const dr=document.getElementById('dash-recent');
-  const recent=allFiles.slice(0,8);
+  const recent=allFiles.slice(0,dashLimit);
   if(!recent.length){dr.innerHTML=`<div class="empty-state"><svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="6" y="5" width="26" height="34" rx="4" stroke="var(--border2)" stroke-width="2"/><path d="M13 15h18M13 21h14M13 27h9" stroke="var(--border2)" stroke-width="2" stroke-linecap="round"/></svg><h3>No files yet</h3><p>Upload a PDF or PPTX to get started</p></div>`;return}
   dr.innerHTML=recent.map((f,i)=>`
     <div class="file-row" onclick="openFileById('${f.id}')" style="animation-delay:${i*.04}s" draggable="true" ondragstart="fileDragStart(event,'${f.id}')">
@@ -327,6 +335,7 @@ function renderDash(){
       <span class="badge badge-${f.type}">${f.type.toUpperCase()}</span>
       <div class="file-acts"><button class="icon-btn" onclick="event.stopPropagation();showCtxMenu(event,'${f.id}','file')" title="More"><svg width="14" height="14" fill="none" viewBox="0 0 14 14"><circle cx="7" cy="3" r="1" fill="currentColor"/><circle cx="7" cy="7" r="1" fill="currentColor"/><circle cx="7" cy="11" r="1" fill="currentColor"/></svg></button></div>
     </div>`).join('');
+  if(allFiles.length>dashLimit)moreOnScroll(dr,()=>{const before=dashLimit;dashLimit+=8;renderDash();keepShown(document.getElementById('dash-recent'),before)});
 }
 
 // ═══ FILES PAGE ═══
@@ -359,9 +368,11 @@ function renderFiles(){
   if(sort==='oldest')files.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
   else if(sort==='name')files.sort((a,b)=>a.name.localeCompare(b.name));
   items=[...items,...files];
+  const sig=[search,filter,sort,currentFolderId].join('|');if(sig!==filesSig){filesSig=sig;filesLimit=30}
   if(!items.length&&favView&&!search){grid.innerHTML=`<div class="empty-state"><svg width="44" height="44" fill="none" viewBox="0 0 44 44"><path d="M22 6l5 10.5 11.5 1.6-8.4 8 2.1 11.4L22 32l-10.2 5.5 2.1-11.4-8.4-8L17 16.500z" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/></svg><h3>No favorites yet</h3><p>Click the star on a file, or use its menu, to keep it here.</p><button class="btn btn-ghost" onclick="showPage('files')">Browse all files</button></div>`;return}
   if(!items.length){grid.innerHTML=`<div class="empty-state"><svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="6" y="5" width="26" height="34" rx="4" stroke="var(--border2)" stroke-width="2"/></svg><h3>${search?'No results':'No files'}</h3><p>${search?'Try different search':'Add files above'}</p></div>`;return}
-  grid.innerHTML=items.map((item,i)=>{
+  const total=items.length;
+  grid.innerHTML=items.slice(0,filesLimit).map((item,i)=>{
     if(item._type==='folder'){
       // Use data attributes + event delegation to avoid onclick vs drag conflicts
       return`<div class="folder-card" style="animation-delay:${i*.03}s"
@@ -384,6 +395,7 @@ function renderFiles(){
       <div class="file-card-info"><div class="file-card-name">${esc(item.name)}</div><div class="file-card-meta">${item.type.toUpperCase()} · ${fmtDate(item.createdAt)}</div><span class="badge badge-${item.type}" style="margin-top:5px">${item.type.toUpperCase()}</span></div>
     </div>`;
   }).join('');
+  if(total>filesLimit)moreOnScroll(grid,()=>{const before=filesLimit;filesLimit+=30;renderFiles();keepShown(document.getElementById('files-grid'),before)});
 
   // Attach folder click via delegation (avoids drag/button conflicts)
   document.querySelectorAll('.folder-card[data-folder-id]').forEach(el=>{
