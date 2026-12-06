@@ -20,7 +20,27 @@
             "$index": {
               ".validate": "newData.isString() && newData.val().length <= 720000 && newData.val().length === newData.parent().parent().parent().parent().parent().child('storage/' + $uid + '/files/' + $file + '/' + $index).val()"
             }
-          }
+          },
+          ".validate": "newData.hasChildren()"
+        },
+        "folders": {},
+        "notes": {},
+        "annotations": {},
+        "bookmarks": {},
+        "history": {},
+        "aiChats": {},
+        "profile": {},
+        "progress": {},
+        "srs": {},
+        "nick": {},
+        "email": {},
+        "showRealName": {},
+        "createdAt": {},
+        "avatar": {},
+        "diary": {},
+        "moodLog": {},
+        "$other": {
+          ".validate": false
         }
       }
     },

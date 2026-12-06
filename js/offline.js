@@ -52,6 +52,25 @@ dbGet = async path => {
   }
 };
 
+// Writes go into the saved copy too, so a stale copy can never be shown or written back later.
+async function patch(path, value) {
+  const parts = path.split('/');
+  for (let n = parts.length - 1; n >= 3; n--) {
+    const key = parts.slice(0, n).join('/');
+    if (!WORTH.test(key)) continue;
+    const copy = await read(key);
+    if (copy === undefined) return;
+    const rest = parts.slice(n);
+    let node = copy = copy && typeof copy === 'object' ? copy : {};
+    rest.slice(0, -1).forEach(p => { node = node[p] = node[p] && typeof node[p] === 'object' ? node[p] : {}; });
+    value === null ? delete node[rest.at(-1)] : node[rest.at(-1)] = value;
+    return write(key, copy);
+  }
+}
+const basicSet = dbSet, basicDel = dbDel;
+dbSet = async (path, value) => { patch(path, value); return basicSet(path, value); };
+dbDel = async path => { patch(path, null); return basicDel(path); };
+
 // The library itself, so the home page isn't empty without a connection.
 let watching = null;
 const basicLoad = loadData;
@@ -86,9 +105,17 @@ loadData = (...args) => {
   return Promise.resolve(basicLoad(...args)).catch(e => { if (navigator.onLine) throw e; });
 };
 
+const waitForAuth = setInterval(() => {
+  if (!window._FB) return;
+  clearInterval(waitForAuth);
+  _FB.onAuthStateChanged(_FB.auth, async user => {
+    if (!user) return clear();
+    for (const key of await keys()) if (typeof key === 'string' && !key.startsWith(`users/${user.uid}/`)) drop(key);
+  });
+}, 50);
 const clear = () => store('readwrite', s => s.clear()).catch(() => {});
 const basicOut = doSignOut;
-doSignOut = async () => { await clear(); return basicOut(); };
+doSignOut = async () => { await clear(); await basicOut(); await clear(); };
 window.FolioOffline = { clear };
 addEventListener('offline', () => toast("You're offline. Recently opened documents still work."));
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});

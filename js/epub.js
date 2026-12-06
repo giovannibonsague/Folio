@@ -103,7 +103,7 @@ async function contents(zip, items, chapters) {
 }
 async function picture(path) {
   if (!book.images.has(path)) {
-    const type = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' }[path.split('.').pop().toLowerCase()];
+    const type = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }[path.split('.').pop().toLowerCase()];
     const file = type && book.zip.file(path);
     book.images.set(path, file ? URL.createObjectURL(new Blob([await file.async('uint8array')], { type })) : '');
   }

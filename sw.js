@@ -25,7 +25,7 @@ self.addEventListener('fetch', e => {
   const mine = url.origin === location.origin;
   if (!mine && !LIBRARIES.has(url.hostname)) return;
   const save = response => {
-    if (response.ok || (!mine && response.type === 'opaque')) { const copy = response.clone(); caches.open(CACHE).then(c => c.put(request, copy)); }
+    if (response.ok) { const copy = response.clone(); caches.open(CACHE).then(c => c.put(request, copy)); }
     return response;
   };
   if (mine) {

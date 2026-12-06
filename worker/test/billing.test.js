@@ -13,14 +13,18 @@ async function billingSetup(extra = {}) {
     STRIPE_PRICE_PRO_MONTH: 'price_pm', STRIPE_PRICE_PRO_YEAR: 'price_py', STRIPE_PRICE_ULTRA_MONTH: 'price_um', STRIPE_PRICE_ULTRA_YEAR: 'price_uy',
     FIREBASE_SERVICE_ACCOUNT: JSON.stringify({ client_email: 'a@b.test', private_key: pem }), ...extra,
   });
-  const subs = {}, log = [];
+  const subs = {}, log = [], openSessions = [], expired = [];
   const outside = async (url, init = {}) => {
     const u = String(url), method = init.method || 'GET';
     log.push([method, u, init.body]);
     if (u.includes('securetoken')) throw new Error('keys should already be cached');
     if (u.includes('oauth2')) return Response.json({ access_token: 't' });
     if (u.startsWith('https://db.test')) return Response.json({});
+    if (u.endsWith('/customers')) return Response.json({ id: 'cus_1' });
+    if (u.includes('/checkout/sessions?')) return Response.json({ data: openSessions.map(id => ({ id })) });
+    if (u.includes('/expire')) { expired.push(u.split('/').at(-2)); return Response.json({}); }
     if (u.endsWith('checkout/sessions')) return Response.json({ url: 'https://pay.test/s' });
+    if (u.includes('/subscriptions?')) return Response.json({ data: Object.values(subs) });
     if (u.endsWith('billing_portal/sessions')) return Response.json({ url: 'https://pay.test/p' });
     const id = u.split('subscriptions/')[1];
     if (method === 'DELETE') { subs[id].status = 'canceled'; return Response.json(subs[id]); }
@@ -37,10 +41,10 @@ async function billingSetup(extra = {}) {
   };
   const subscription = (id, price, status = 'active') => subs[id] = {
     id, status, customer: 'cus_1', metadata: { user_id: 'alice' }, billing_cycle_anchor: Math.floor(Date.now() / 1000),
-    items: { data: [{ price: { id: price }, current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400 }] },
+    items: { data: [{ price: { id: price }, current_period_start: Math.floor(Date.now() / 1000), current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400 }] },
   };
   const tier = async () => (await s.call('/api/ai/usage')).body.tier;
-  return { ...s, api, event, subscription, subs, log, tier };
+  return { ...s, api, event, subscription, subs, log, tier, openSessions, expired };
 }
 
 test('checkout uses the server price and needs configuration', async () => {
@@ -91,4 +95,28 @@ test('deleting an account cancels billing and erases cards, keeping the credit c
   assert.equal(s.subs.sub_1.status, 'canceled');
   assert.equal(s.env.DB.sql.prepare('SELECT COUNT(*) AS n FROM decks').get().n, 0);
   assert.equal(await s.tier(), 'free');
+});
+
+test('a second checkout goes to the portal and old open sessions are closed', async () => {
+  const s = await billingSetup();
+  s.openSessions.push('cs_old');
+  assert.equal((await s.api('/api/billing/checkout', { body: { plan: 'pro', interval: 'month' } })).body.url, 'https://pay.test/s');
+  assert.deepEqual(s.expired, ['cs_old']);
+  s.subscription('sub_1', 'price_pm');
+  await s.event('sub_1');
+  assert.equal((await s.api('/api/billing/checkout', { body: { plan: 'ultra', interval: 'month' } })).body.url, 'https://pay.test/p');
+});
+test('a paid subscription with an unknown price is not dropped', async () => {
+  const s = await billingSetup();
+  s.subscription('sub_1', 'price_pm'); await s.event('sub_1');
+  s.subs.sub_1.items.data[0].price.id = 'price_retired';
+  assert.equal((await s.event('sub_1')).status, 500);
+  assert.equal(await s.tier(), 'pro');
+});
+test('deleting an account cancels every subscription and open checkout', async () => {
+  const s = await billingSetup();
+  s.subscription('sub_1', 'price_pm'); await s.event('sub_1');
+  s.subscription('sub_2', 'price_um', 'unpaid'); s.openSessions.push('cs_x');
+  assert.equal((await s.api('/api/account', { method: 'DELETE' })).status, 200);
+  assert.equal(s.subs.sub_1.status, 'canceled'); assert.equal(s.subs.sub_2.status, 'canceled'); assert.deepEqual(s.expired, ['cs_x']);
 });

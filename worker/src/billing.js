@@ -5,6 +5,7 @@ import { syncEntitlement } from './entitle.js';
 
 const GRACE = 3 * 86400000;
 const LIVE = ['active', 'trialing', 'past_due'];
+const ENDED = ['canceled', 'incomplete_expired'];
 
 const prices = env => ({
   pro: { month: env.STRIPE_PRICE_PRO_MONTH, year: env.STRIPE_PRICE_PRO_YEAR },
@@ -35,19 +36,28 @@ export async function checkout(env, userId, input, fetcher) {
   if (!['pro', 'ultra'].includes(input.plan) || !['month', 'year'].includes(input.interval)) throw new ApiError(400, 'invalid_request', 'Choose a plan.');
   if (!price || !env.STRIPE_SECRET_KEY) throw unavailable();
   await getAccount(env.DB, userId);
-  const mine = await record(env.DB, userId);
-  // Someone who already pays changes plan in the billing portal, so they are never charged twice.
-  if (mine?.subscription_id) {
-    const current = await stripe(env, fetcher, `subscriptions/${encodeURIComponent(mine.subscription_id)}`);
-    if (current && LIVE.includes(current.status)) return portal(env, userId, fetcher);
+  let mine = await record(env.DB, userId);
+  // One Stripe customer per person, made before any checkout, so every subscription can be found again.
+  if (!mine?.customer_id) {
+    const customer = await stripe(env, fetcher, 'customers', { 'metadata[user_id]': userId });
+    await env.DB.prepare('INSERT INTO billing (user_id, customer_id, subscription_id) VALUES (?, ?, NULL) ON CONFLICT(user_id) DO UPDATE SET customer_id = COALESCE(billing.customer_id, excluded.customer_id)')
+      .bind(userId, customer.id).run();
+    mine = await record(env.DB, userId);
   }
+  // Someone who already pays changes plan in the billing portal, so they are never charged twice.
+  const subs = await stripe(env, fetcher, `subscriptions?customer=${encodeURIComponent(mine.customer_id)}&status=all&limit=20`);
+  if (subs?.data?.some(x => !ENDED.includes(x.status) && x.status !== 'incomplete')) return portal(env, userId, fetcher);
+  await expireSessions(env, mine.customer_id, fetcher);
   const session = await stripe(env, fetcher, 'checkout/sessions', {
     mode: 'subscription', 'line_items[0][price]': price, 'line_items[0][quantity]': '1',
-    client_reference_id: userId, 'subscription_data[metadata][user_id]': userId,
+    client_reference_id: userId, 'subscription_data[metadata][user_id]': userId, customer: mine.customer_id,
     success_url: `${env.SITE_URL}/account.html?upgraded=1`, cancel_url: `${env.SITE_URL}/pricing.html`,
-    ...(mine?.customer_id ? { customer: mine.customer_id } : {}),
   });
   return { url: session.url };
+}
+async function expireSessions(env, customer, fetcher) {
+  const open = await stripe(env, fetcher, `checkout/sessions?customer=${encodeURIComponent(customer)}&status=open&limit=20`);
+  for (const x of open?.data || []) await stripe(env, fetcher, `checkout/sessions/${encodeURIComponent(x.id)}/expire`, {});
 }
 export async function portal(env, userId, fetcher) {
   const mine = await record(env.DB, userId);
@@ -75,21 +85,27 @@ export async function applySubscription(env, subscriptionId, fetcher, now = Date
   const userId = sub?.metadata?.user_id;
   if (!userId) return;
   const item = sub.items?.data?.[0];
-  const tier = LIVE.includes(sub.status) ? tierOfPrice(env, item?.price?.id) : undefined;
+  if (sub.status === 'incomplete') return; // not paid yet; the next event settles it
+  const live = LIVE.includes(sub.status);
+  const tier = live ? tierOfPrice(env, item?.price?.id) : undefined;
+  // A paid subscription whose price isn't configured must never be quietly dropped: fail so Stripe retries and it shows in logs.
+  if (live && !tier) throw new Error('Subscription ' + sub.id + ' uses a price that is not configured');
   const mine = await record(env.DB, userId);
   // The end of an old subscription must not cancel a newer one.
-  if (!tier && mine?.subscription_id && mine.subscription_id !== sub.id) return;
+  if (!live && mine?.subscription_id && mine.subscription_id !== sub.id) return;
   await getAccount(env.DB, userId, now);
   if (tier) {
-    const end = (item.current_period_end || sub.current_period_end) * 1000;
+    const start = (item.current_period_start || sub.current_period_start) * 1000, end = (item.current_period_end || sub.current_period_end) * 1000;
+    // A failed renewal must not buy a whole new period: past due counts from the period's start.
+    const until = sub.status === 'past_due' ? Math.min(end, start + 7 * 86400000) : end;
     const isNew = mine?.subscription_id !== sub.id;
     await env.DB.prepare('UPDATE users SET tier = ?, tier_expires_at = ?, period_anchor = CASE WHEN ? THEN ? ELSE period_anchor END WHERE user_id = ?')
-      .bind(tier, end ? end + GRACE : null, isNew ? 1 : 0, (sub.billing_cycle_anchor || Math.floor(now / 1000)) * 1000, userId).run();
+      .bind(tier, until ? until + GRACE : null, isNew ? 1 : 0, (sub.billing_cycle_anchor || Math.floor(now / 1000)) * 1000, userId).run();
   } else {
     await env.DB.prepare("UPDATE users SET tier = 'free', tier_expires_at = NULL WHERE user_id = ?").bind(userId).run();
   }
   await env.DB.prepare('INSERT INTO billing (user_id, customer_id, subscription_id) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET customer_id = excluded.customer_id, subscription_id = excluded.subscription_id')
-    .bind(userId, String(sub.customer), tier ? sub.id : null).run();
+    .bind(userId, String(sub.customer), ENDED.includes(sub.status) ? null : sub.id).run();
   await syncEntitlement(env, userId, tier || 'free', fetcher);
 }
 
@@ -109,7 +125,11 @@ export async function webhook(env, request, fetcher) {
 // Ends billing first: if that fails nothing is deleted, so nobody keeps paying for a removed account.
 export async function deleteAccount(env, userId, fetcher) {
   const mine = await record(env.DB, userId);
-  if (mine?.subscription_id) await stripe(env, fetcher, `subscriptions/${encodeURIComponent(mine.subscription_id)}`, null, 'DELETE');
+  if (mine?.customer_id) {
+    await expireSessions(env, mine.customer_id, fetcher);
+    const subs = await stripe(env, fetcher, `subscriptions?customer=${encodeURIComponent(mine.customer_id)}&status=all&limit=100`);
+    for (const x of subs?.data || []) if (!ENDED.includes(x.status)) await stripe(env, fetcher, `subscriptions/${encodeURIComponent(x.id)}`, null, 'DELETE');
+  } else if (mine?.subscription_id) await stripe(env, fetcher, `subscriptions/${encodeURIComponent(mine.subscription_id)}`, null, 'DELETE');
   await syncEntitlement(env, userId, 'free', fetcher);
   // The month's credit count stays, so deleting data can't be used to refill free credits.
   await env.DB.batch([

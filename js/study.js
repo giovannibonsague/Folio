@@ -115,11 +115,12 @@ async function makeCards(group, button) {
 async function exportNotes() {
   if (!(await FolioPlan.allow('export'))) return;
   const notes = list(await dbGet(`users/${uid()}/notes`));
+  const md = v => String(v ?? '').replace(/\s+/g, ' ').replace(/[\\`*_{}\[\]<>()#+!|~-]/g, '\\$&').trim();
   let out = '# Folio notes and highlights\n';
   for (const g of marks) {
-    out += `\n## ${g.file.name}\n\n` + g.items.map(h => `- ${h.text} (${unitOf(g.file.type)} ${h.page})`).join('\n') + '\n';
+    out += `\n## ${md(g.file.name)}\n\n` + g.items.map(h => `- ${md(h.text)} (${unitOf(g.file.type)} ${h.page})`).join('\n') + '\n';
   }
-  if (notes.length) out += '\n## Notes\n' + notes.map(n => `\n### ${n.title || 'Note'}${n.fileName ? ` (${n.fileName})` : ''}\n\n${n.body || n.text || ''}\n`).join('');
+  if (notes.length) out += '\n## Notes\n' + notes.map(n => `\n### ${md(n.title || 'Note')}${n.fileName ? ` (${md(n.fileName)})` : ''}\n\n${md(n.body || n.text || '')}\n`).join('');
   download('Folio notes.md', out, 'text/markdown');
 }
 function drawMarks() {

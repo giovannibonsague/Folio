@@ -1372,7 +1372,7 @@ async function saveAnnotations(){
   if(!annotations[pg])annotations[pg]={};
   const highlights=annotations[pg].highlights;
   annotations[pg]={drawing:drawingUrl,elements,...(highlights?{highlights}:{})};
-  await dbSet(`users/${uid()}/annotations/${activeFileId}`,annotations);
+  await dbSet(`users/${uid()}/annotations/${activeFileId}/${pg}`,annotations[pg]);
   toast('Annotations saved for page '+pg);
 }
 async function clearAnnos(){
@@ -1380,7 +1380,7 @@ async function clearAnnos(){
   if(pc?.annoLayer)pc.annoLayer.innerHTML='';
   if(pc?.drawCtx)pc.drawCtx.clearRect(0,0,pc.drawCanvas.width,pc.drawCanvas.height)
   delete annotations[pg];
-  if(activeFileId)await dbSet(`users/${uid()}/annotations/${activeFileId}`,annotations);
+  if(activeFileId)await dbDel(`users/${uid()}/annotations/${activeFileId}/${pg}`);
   renderAnnoList();toast('Cleared page '+pg);
 }
 
