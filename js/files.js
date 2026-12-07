@@ -13,10 +13,16 @@ async function available() {
   if (probe && Date.now() - probe.at < 300000) return probe.ok;
   try {
     const res = await fetch(api() + '/api/files', { headers: { authorization: 'Bearer ' + await token() } });
-    if (res.ok || res.status === 501) { probe = { ok: res.ok, at: Date.now() }; return res.ok; }
+    if (res.ok || res.status === 501) {
+      const room = res.ok ? (await res.json()).room : 0;
+      probe = { ok: res.ok, room: room ?? Infinity, at: Date.now() };
+      return res.ok;
+    }
   } catch { /* offline or not signed in */ }
   return false;
 }
+// Whether a file of this size can still be stored, as of the last check.
+const fits = size => (size || 0) <= (probe?.room ?? Infinity);
 async function problem(res) {
   let body = null; try { body = await res.json(); } catch { /* not json */ }
   if (body?.error === 'storage_full') return 'Your storage is full. Delete some files or upgrade your plan.';
@@ -83,5 +89,5 @@ function base64ToBlob(raw, type) {
   }
   return new Blob(parts, { type: MIME[type] || MIME.pptx });
 }
-window.FolioFiles = { available, upload, download, remove, verify, toDataUrl, base64ToBlob, MIME };
+window.FolioFiles = { available, fits, upload, download, remove, verify, toDataUrl, base64ToBlob, MIME };
 })();

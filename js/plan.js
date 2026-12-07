@@ -152,7 +152,7 @@ const stuck = new Set(); // files that couldn't be moved this visit, so they are
 async function migrate() {
   if (migrating || !uid() || !navigator.onLine) return;
   const cloud = !(await FolioFiles.available());
-  const legacy = allFiles.find(f => f.data || f.chunks) || (cloud ? null : allFiles.find(f => !f.store && f.chunkCount && !stuck.has(f.id)));
+  const legacy = allFiles.find(f => f.data || f.chunks) || (cloud ? null : allFiles.find(f => !f.store && f.chunkCount && !stuck.has(f.id) && FolioFiles.fits(f.size)));
   if (!legacy) return drawings();
   migrating = true;
   try {
@@ -197,7 +197,7 @@ async function toCloud(file) {
   return true;
 }
 async function move(file) {
-  if (await FolioFiles.available()) {
+  if (await FolioFiles.available() && FolioFiles.fits(file.size)) {
     try { if (await toCloud(file)) return; } catch (e) { console.warn('Cloud move failed, keeping the older storage', e); stuck.add(file.id); }
   }
   const id = file.id;

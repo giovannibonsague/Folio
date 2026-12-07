@@ -3,6 +3,8 @@ import { ApiError } from './util.js';
 const MB = 1024 * 1024;
 export const STORAGE_BYTES = { free: 40 * MB, pro: 1024 * MB, ultra: 5120 * MB };
 export const MAX_FILE = 100 * MB;
+// All users together. R2 is free up to 10 GB, so this stops short of it.
+const totalCap = env => Number(env.TOTAL_STORAGE_BYTES) || 8e9;
 const ID = /^[\w-]{1,64}$/;
 
 const bucket = env => {
@@ -15,7 +17,9 @@ const used = async (db, userId) => (await db.prepare('SELECT COALESCE(SUM(bytes)
 export async function listFiles(env, account) {
   bucket(env);
   const rows = (await env.DB.prepare('SELECT id, bytes FROM objects WHERE user_id = ?').bind(account.userId).all()).results;
-  return { files: rows, used: rows.reduce((s, r) => s + r.bytes, 0), limit: STORAGE_BYTES[account.tier] };
+  const mine = rows.reduce((s, r) => s + r.bytes, 0), limit = STORAGE_BYTES[account.tier];
+  const all = (await env.DB.prepare('SELECT COALESCE(SUM(bytes), 0) AS n FROM objects').first()).n;
+  return { files: rows, used: mine, limit, room: Math.max(0, Math.min(limit - mine, totalCap(env) - all)) };
 }
 
 export async function putFile(env, account, id, request) {
@@ -26,13 +30,16 @@ export async function putFile(env, account, id, request) {
   if (declared > MAX_FILE) throw new ApiError(413, 'too_large', `Files can be up to ${MAX_FILE / MB} MB.`);
   if (!request.body) throw new ApiError(400, 'invalid_request', 'Missing file.');
   const limit = STORAGE_BYTES[account.tier], userId = account.userId, now = Date.now();
-  // One statement both checks the allowance and claims the space, so parallel uploads can't overshoot it.
+  // One statement both checks the allowances and claims the space, so parallel uploads can't overshoot it.
   const claim = await env.DB.prepare(
     `INSERT INTO objects (user_id, id, bytes, created_at)
      SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COALESCE(SUM(bytes), 0) FROM objects WHERE user_id = ?1 AND id != ?2) + ?3 <= ?5
+       AND (SELECT COALESCE(SUM(bytes), 0) FROM objects WHERE NOT (user_id = ?1 AND id = ?2)) + ?3 <= ?6
      ON CONFLICT(user_id, id) DO UPDATE SET bytes = excluded.bytes, created_at = excluded.created_at`
-  ).bind(userId, id, declared, now, limit).run();
+  ).bind(userId, id, declared, now, limit, totalCap(env)).run();
   if (!claim.meta.changes) {
+    const others = (await env.DB.prepare('SELECT COALESCE(SUM(bytes), 0) AS n FROM objects WHERE user_id = ? AND id != ?').bind(userId, id).first()).n;
+    if (others + declared <= limit) throw new ApiError(507, 'server_full', 'Uploads are paused because Folio storage is full.');
     throw new ApiError(413, 'storage_full', 'Not enough storage left on your plan.', { limit, used: await used(env.DB, userId) });
   }
   try {
