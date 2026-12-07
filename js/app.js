@@ -1705,8 +1705,8 @@ function ttsPreprocess(sentence){
 
 async function ttsPlay(){
   if(!pdfDoc&&!pptxSlides.length){toast('No document open');return}
-  if(ttsPaused&&ttsSpeaking){speechSynthesis.resume();ttsPaused=false;ttsSetPlayingState(true);return}
-  speechSynthesis.cancel();
+  if(ttsPaused&&ttsSpeaking){ttsPause();return}
+  ttsHalt();
   ttsSpeaking=false;ttsPaused=false;ttsQueue=[];ttsQueueIdx=0;
 
   const scope=document.querySelector('input[name="tts-scope"]:checked')?.value||'page';
@@ -1737,7 +1737,13 @@ async function ttsPlay(){
   ttsReadNext();
 }
 
+// Each sentence gets a number, so events from one that was cut off are ignored.
+let ttsRun=0;
+// Cancel, then resume: some browsers stay stuck on "paused" after you leave the page, and then play nothing.
+function ttsHalt(){ttsRun++;speechSynthesis.cancel();speechSynthesis.resume()}
 function ttsReadNext(){
+  ttsHalt();
+  const run=ttsRun;
   if(!ttsSpeaking||ttsQueueIdx>=ttsQueue.length){ttsEnd();return}
   const sentence=ttsPreprocess(ttsQueue[ttsQueueIdx]);
   if(!sentence){ttsQueueIdx++;ttsReadNext();return}
@@ -1766,39 +1772,43 @@ function ttsReadNext(){
   document.getElementById('tts-player-voice').textContent=profile.name;
   document.getElementById('tts-word-count').textContent=sentence.split(' ').length+' words';
 
-  ttsUtterance.onend=()=>{
-    if(!ttsSpeaking||ttsPaused)return;
+  const advance=wait=>{
+    if(run!==ttsRun||!ttsSpeaking||ttsPaused)return;
     ttsQueueIdx++;
-    // Small natural pause between sentences (80–160ms)
-    setTimeout(()=>ttsReadNext(),80+Math.random()*80);
+    setTimeout(()=>{if(run===ttsRun)ttsReadNext()},wait);
   };
-  ttsUtterance.onerror=(e)=>{
-    if(e.error==='interrupted')return;
-    ttsQueueIdx++;
-    setTimeout(()=>ttsReadNext(),100);
-  };
-
-  // Chrome bug: speechSynthesis stops after ~15s without this
-  const keepAlive=setInterval(()=>{if(!ttsSpeaking){clearInterval(keepAlive);return}speechSynthesis.pause();speechSynthesis.resume()},10000);
-  ttsUtterance.onend=()=>{clearInterval(keepAlive);if(!ttsSpeaking||ttsPaused)return;ttsQueueIdx++;setTimeout(()=>ttsReadNext(),80+Math.random()*80)};
+  ttsUtterance.onend=()=>advance(80+Math.random()*80);
+  ttsUtterance.onerror=e=>{if(e.error!=='interrupted'&&e.error!=='canceled')advance(100)};
 
   speechSynthesis.speak(ttsUtterance);
 }
 
 function ttsPause(){
   if(!ttsSpeaking)return;
-  if(ttsPaused){speechSynthesis.resume();ttsPaused=false;ttsSetPlayingState(true)}
-  else{speechSynthesis.pause();ttsPaused=true;ttsSetPlayingState(false)}
+  // Pausing stops the voice and playing again restarts the sentence, which works on every browser.
+  ttsPaused=!ttsPaused;
+  ttsSetPlayingState(!ttsPaused);
+  if(ttsPaused)ttsHalt();else ttsReadNext();
 }
 function ttsMiniToggle(){ttsPaused?ttsPause():ttsPause()}
 function ttsStop(){
-  speechSynthesis.cancel();ttsSpeaking=false;ttsPaused=false;ttsQueue=[];ttsQueueIdx=0;
+  ttsHalt();ttsSpeaking=false;ttsPaused=false;ttsQueue=[];ttsQueueIdx=0;
   ttsSetPlayingState(false);ttsHidePlayer();
   document.getElementById('tts-status-section').style.display='none';
   document.getElementById('tts-prog').style.width='0%';
 }
-function ttsPrev(){if(ttsQueueIdx>0){ttsQueueIdx=Math.max(0,ttsQueueIdx-2);speechSynthesis.cancel();ttsReadNext()}}
-function ttsNext(){if(ttsQueueIdx<ttsQueue.length-1){ttsQueueIdx++;speechSynthesis.cancel();ttsReadNext()}}
+function ttsJump(to){if(!ttsSpeaking||to<0||to>=ttsQueue.length)return;ttsQueueIdx=to;ttsPaused=false;ttsSetPlayingState(true);ttsReadNext()}
+function ttsPrev(){ttsJump(ttsQueueIdx-1)}
+function ttsNext(){ttsJump(ttsQueueIdx+1)}
+// Desktop Chrome cuts long sentences off after about 15 seconds without a nudge. Phones treat pause as stop, so not there.
+if(!/Android|iPhone|iPad/i.test(navigator.userAgent))setInterval(()=>{if(ttsSpeaking&&!ttsPaused&&speechSynthesis.speaking){speechSynthesis.pause();speechSynthesis.resume()}},10000);
+// Browsers can silently drop speech while you're away. If it didn't move on, say the sentence again when you're back.
+let ttsLeftAt=-1;
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){ttsLeftAt=ttsQueueIdx;return}
+  if(ttsSpeaking&&!ttsPaused&&ttsQueueIdx===ttsLeftAt)ttsReadNext();
+});
+addEventListener('pagehide',()=>window.speechSynthesis?.cancel());
 function ttsEnd(){ttsSpeaking=false;ttsSetPlayingState(false);ttsHidePlayer();document.getElementById('tts-prog').style.width='100%';toast('Finished reading')}
 
 function ttsSetPlayingState(playing){

@@ -26,7 +26,8 @@ database_id = "d17161b4-d53c-4862-ab57-9b881787aa33"
 
 # The OpenAI key is a secret, never put it here:  npx wrangler secret put OPENAI_API_KEY
 
-# Document storage. Create the bucket once:  npx wrangler r2 bucket create folio-files
-[[r2_buckets]]
-binding = "FILES"
-bucket_name = "folio-files"
+# Document storage is off until R2 is enabled; files stay in Firebase until then. To turn it on, create the
+# bucket (npx wrangler r2 bucket create folio-files), remove the # from the three lines below and deploy.
+# [[r2_buckets]]
+# binding = "FILES"
+# bucket_name = "folio-files"

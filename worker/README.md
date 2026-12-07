@@ -39,7 +39,7 @@ Paying customers are upgraded automatically by the Stripe webhook (below).
 
 ## Document storage (Cloudflare R2)
 Documents are stored in an R2 bucket through the Worker (no base64 overhead, no download fees).
-Create the bucket **before** deploying, then re-run the schema and deploy:
+Create the bucket **before** deploying, uncomment `[[r2_buckets]]` in `wrangler.toml`, then re-run the schema and deploy:
 
     npx wrangler r2 bucket create folio-files
     npx wrangler d1 execute folio-ai --remote --file=schema.sql
