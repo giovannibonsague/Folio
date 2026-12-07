@@ -97,7 +97,7 @@ loadData = (...args) => {
       write(`users/${id}/folders`, strip(allFolders));
       arrived = true;
       for (const key of await keys()) {
-        const m = typeof key === 'string' && key.startsWith(`users/${id}/`) && /\/(?:chunks|annotations|drawings|bookmarks|progress)\/([^/]+)$/.exec(key);
+        const m = typeof key === 'string' && key.startsWith(`users/${id}/`) && /\/(?:chunks|annotations|drawings|bookmarks|progress|r2)\/([^/]+)$/.exec(key);
         if (m && !allFiles.some(f => f.id === m[1])) drop(key);
       }
     }, 15000);
@@ -124,10 +124,24 @@ const waitForAuth = setInterval(() => {
     for (const key of await keys()) if (typeof key === 'string' && !key.startsWith(`users/${user.uid}/`)) drop(key);
   });
 }, 50);
+// Documents kept in the cloud store: whole files, saved per id (they never change) and trimmed to the most recent few.
+const blobKey = id => `users/${uid()}/r2/${id}`;
+const blob = {
+  get: id => uid() ? read(blobKey(id)) : undefined,
+  async put(id, buffer) {
+    if (!uid() || buffer.byteLength > LARGEST) return;
+    const index = `users/${uid()}/recent-r2`;
+    await write(blobKey(id), buffer);
+    const recent = [id, ...((await read(index)) || []).filter(x => x !== id)];
+    await Promise.all(recent.slice(KEPT).map(x => drop(blobKey(x))));
+    await write(index, recent.slice(0, KEPT));
+  },
+  drop: id => uid() ? drop(blobKey(id)) : undefined,
+};
 const clear = () => store('readwrite', s => s.clear()).catch(() => {});
 const basicOut = doSignOut;
 doSignOut = async () => { await clear(); await basicOut(); await clear(); };
-window.FolioOffline = { clear };
+window.FolioOffline = { clear, blob };
 addEventListener('offline', () => toast("You're offline. Recently opened documents still work."));
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

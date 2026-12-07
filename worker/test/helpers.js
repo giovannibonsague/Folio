@@ -20,12 +20,23 @@ export function makeD1() {
   return { prepare, batch: async list => Promise.all(list.map(s => s.run())), sql };
 }
 
+// Minimal stand-in for an R2 bucket.
+export function makeR2() {
+  const map = new Map();
+  return {
+    map,
+    put: async (k, v) => { map.set(k, new Uint8Array(await new Response(v).arrayBuffer())); },
+    get: async (k, o) => { const v = map.get(k); if (!v) return null; const r = o?.range; return { body: r ? v.slice(r.offset, r.offset + r.length) : v }; },
+    delete: async k => { for (const x of [].concat(k)) map.delete(x); },
+    list: async ({ prefix }) => ({ objects: [...map.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false }),
+  };
+}
 const b64 = v => Buffer.from(v).toString('base64url');
 export async function setup(overrides = {}) {
   resetKeyCache();
   const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
   const jwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k1' };
-  const env = { DB: makeD1(), FIREBASE_PROJECT_ID: 'proj', ALLOWED_ORIGINS: 'https://site.test', OPENAI_API_KEY: 'test', MODEL: 'm', ...overrides };
+  const env = { DB: makeD1(), FIREBASE_PROJECT_ID: 'proj', ALLOWED_ORIGINS: 'https://site.test', OPENAI_API_KEY: 'test', FILES: makeR2(), MODEL: 'm', ...overrides };
   const model = { calls: [], reply: null };
   const fetcher = async (url, init) => {
     if (String(url).includes('securetoken')) return Response.json({ keys: [jwk] });
@@ -42,10 +53,13 @@ export async function setup(overrides = {}) {
     const data = b64(JSON.stringify({ alg: 'RS256', kid: 'k1' })) + '.' + b64(JSON.stringify({ sub, aud: 'proj', iss: 'https://securetoken.google.com/proj', iat: now - 5, exp: now + 3600, ...claims }));
     return data + '.' + b64(new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(data))));
   }
-  async function call(path, { user = 'alice', method, body, auth, origin = 'https://site.test' } = {}) {
+  async function call(path, { user = 'alice', method, body, auth, origin = 'https://site.test', raw, range } = {}) {
     const headers = { origin, authorization: auth ?? `Bearer ${await token(user)}` };
-    const res = await handle(new Request('https://api.test' + path, { method: method || (body ? 'POST' : 'GET'), headers, body: body && JSON.stringify(body) }), env, fetcher);
-    return { status: res.status, body: res.status === 204 ? null : await res.json(), headers: res.headers };
+    if (raw) headers['content-length'] = String(raw.length);
+    if (range) headers.range = range;
+    const res = await handle(new Request('https://api.test' + path, { method: method || (body || raw ? (raw ? 'PUT' : 'POST') : 'GET'), headers, body: raw ?? (body && JSON.stringify(body)) }), env, fetcher);
+    const isJson = (res.headers.get('content-type') || '').includes('json');
+    return { status: res.status, body: res.status === 204 ? null : isJson ? await res.json() : new Uint8Array(await res.arrayBuffer()), headers: res.headers };
   }
   const setTier = async (user, tier) => { await call('/api/ai/usage', { user }); env.DB.sql.prepare('UPDATE users SET tier=? WHERE user_id=?').run(tier, user); };
   const clearRate = () => env.DB.sql.exec('DELETE FROM rate_windows');

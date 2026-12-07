@@ -44,3 +44,10 @@ CREATE TABLE IF NOT EXISTS billing (
   subscription_id TEXT,
   synced_tier     TEXT               -- plan last copied into the Firebase storage allowance
 );
+CREATE TABLE IF NOT EXISTS objects (
+  user_id    TEXT NOT NULL,
+  id         TEXT NOT NULL,
+  bytes      INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, id)
+);

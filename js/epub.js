@@ -266,10 +266,9 @@ changeZoom = wrap(changeZoom, delta => resize(size + delta));
 buildTOC = wrap(buildTOC, drawToc);
 doTextHighlight = wrap(doTextHighlight, () => { if (!highlightSelection()) toast('Select some text first'); dismissSelToolbar(); });
 downloadEditedFile = wrap(downloadEditedFile, async () => {
-  const data = await dbGet(`users/${uid()}/chunks/${activeFileId}`);
-  if (!data) return toast('File data missing');
-  const raw = Object.keys(data).sort((a, b) => a - b).map(k => data[k]).join('');
-  const a = document.createElement('a'); a.href = raw.startsWith('data:') ? raw : 'data:application/epub+zip;base64,' + raw; a.download = activeFileObj.name; a.click();
+  const href = await fileDataUrl(activeFileObj);
+  if (!href) return;
+  const a = document.createElement('a'); a.href = href; a.download = activeFileObj.name; a.click();
 });
 runSearch = wrap(runSearch, () => {
   const query = $('pdf-sq').value.trim().toLowerCase(), out = $('s-results');

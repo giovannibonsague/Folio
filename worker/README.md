@@ -37,6 +37,19 @@ Paying customers are upgraded automatically by the Stripe webhook (below).
 5. `npx wrangler secret put STRIPE_SECRET_KEY` and `npx wrangler secret put STRIPE_WEBHOOK_SECRET`
 6. `npx wrangler deploy`, then test a purchase with Stripe's test card before switching to live keys.
 
+## Document storage (Cloudflare R2)
+Documents are stored in an R2 bucket through the Worker (no base64 overhead, no download fees).
+Create the bucket **before** deploying, then re-run the schema and deploy:
+
+    npx wrangler r2 bucket create folio-files
+    npx wrangler d1 execute folio-ai --remote --file=schema.sql
+    npx wrangler deploy
+
+Limits are enforced on the server: Free 40 MB, Pro 1 GB, Ultra 5 GB, up to 100 MB per file.
+Until the bucket exists the app keeps using the old Firebase storage. Once it does, each account's
+existing files move to R2 one at a time the next time it opens Folio, and the old copy is deleted only after the upload is confirmed.
+Endpoints: `GET /api/files`, `PUT|GET|DELETE /api/files/:id` (GET supports `Range`).
+
 ## Storage limits for paid plans
 The database rules in `../rules/database.rules.json` cap every account at 40 MB unless the Worker records a
 larger allowance. To let it do that, create a key in Firebase console > Project settings > Service accounts,

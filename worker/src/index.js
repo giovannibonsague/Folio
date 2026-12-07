@@ -5,6 +5,7 @@ import { listDecks, createDeck, listCards, addCards, deleteDeck } from './decks.
 import { study } from './study.js';
 import { checkout, portal, webhook, deleteAccount } from './billing.js';
 import { syncEntitlement } from './entitle.js';
+import { listFiles, putFile, getFile, deleteFile } from './files.js';
 
 const MAX_BODY = 200_000;
 
@@ -19,8 +20,9 @@ export async function handle(request, env, fetcher = (...a) => fetch(...a)) {
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim());
   const cors = allowed.includes(origin) ? {
     'access-control-allow-origin': origin,
-    'access-control-allow-headers': 'authorization, content-type',
-    'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+    'access-control-allow-headers': 'authorization, content-type, range',
+    'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'access-control-expose-headers': 'content-range, content-length, accept-ranges',
     vary: 'origin',
   } : {};
   const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors } });
@@ -46,6 +48,17 @@ export async function handle(request, env, fetcher = (...a) => fetch(...a)) {
     if (path === '/api/decks' && method === 'POST') {
       const body = await readJson(request);
       return reply(201, await createDeck(db, await getAccount(db, userId), body.name, body.documentId));
+    }
+    if (path === '/api/files' && method === 'GET') return reply(200, await listFiles(env, await getAccount(db, userId)));
+    const fm = /^\/api\/files\/([^/]{1,64})$/.exec(path);
+    if (fm) {
+      if (method === 'PUT') return reply(200, await putFile(env, await getAccount(db, userId), fm[1], request));
+      if (method === 'GET') {
+        const res = await getFile(env, userId, fm[1], request.headers.get('range'));
+        for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+        return res;
+      }
+      if (method === 'DELETE') return reply(200, await deleteFile(env, userId, fm[1]));
     }
     const m = /^\/api\/decks\/([\w-]{1,64})(\/cards)?$/.exec(path);
     if (m) {
