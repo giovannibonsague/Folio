@@ -3,7 +3,9 @@
 (() => {
 const $ = id => document.getElementById(id);
 const viewer = $('viewer');
-const isBook = () => activeFileType === 'epub';
+const isBook = () => activeFileType === 'epub' || activeFileType === 'docx';
+const part = () => activeFileType === 'docx' ? 'section' : 'chapter';
+const MAMMOTH = 'https://cdn.jsdelivr.net/npm/mammoth@1.13.1/mammoth.browser.min.js';
 const area = document.createElement('div');
 area.id = 'epub-area';
 area.innerHTML = '<div id="epub-scroll"><article id="epub-page"></article><div id="epub-nav"><button class="btn btn-ghost" id="epub-prev">Previous chapter</button><button class="btn btn-ghost" id="epub-next">Next chapter</button></div></div>';
@@ -33,7 +35,11 @@ function clean(node, into, path) {
     if (DROP.has(name)) continue;
     if (name === 'img' || name === 'image') {
       const src = child.getAttribute('src') || child.getAttribute('xlink:href') || child.getAttribute('href');
-      if (src && !/^[a-z][a-z0-9+.-]*:/i.test(src)) {
+      if (/^data:image\/(png|jpeg|gif|webp);base64,/.test(src || '')) {
+        const img = document.createElement('img');
+        img.src = src; img.alt = child.getAttribute('alt') || '';
+        into.append(img);
+      } else if (src && !/^[a-z][a-z0-9+.-]*:/i.test(src)) {
         const img = document.createElement('img');
         img.dataset.file = resolve(path, src); img.alt = child.getAttribute('alt') || '';
         into.append(img);
@@ -79,6 +85,31 @@ async function parse(bytes) {
   if (!chapters.length) throw new Error('No chapters were found in this book');
   const toc = await contents(zip, items, chapters);
   return { zip, chapters, toc, images: new Map() };
+}
+// Word documents are turned into plain HTML, cleaned the same way as a book, and split at headings.
+async function parseDocx(bytes) {
+  if (!window.mammoth) await new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = MAMMOTH; s.onload = resolve; s.onerror = () => { s.remove(); reject(new Error("Couldn't load the Word reader. Check your connection.")); };
+    document.head.append(s);
+  });
+  const { value } = await mammoth.convertToHtml({ arrayBuffer: bytes.buffer });
+  const all = document.createElement('div');
+  clean(xml(value, 'text/html').body, all, '');
+  const chapters = [];
+  let node = document.createElement('div'), length = 0;
+  const finish = () => {
+    const text = plain(node);
+    if (text || node.querySelector('img')) chapters.push({ node, text, title: node.querySelector('h1,h2,h3')?.textContent.trim().slice(0, 90) || '' });
+    node = document.createElement('div'); length = 0;
+  };
+  for (const child of [...all.childNodes]) {
+    if (length && (/^h[12]$/.test(child.localName) || length > 8000)) finish();
+    length += child.textContent.length; node.append(child);
+  }
+  finish();
+  if (!chapters.length) throw new Error('This document is empty');
+  return { chapters, toc: chapters.map((c, i) => ({ label: c.title || 'Section ' + (i + 1), i })), images: new Map() };
 }
 async function contents(zip, items, chapters) {
   const entries = [];
@@ -148,11 +179,13 @@ window.openEPUB = async (file, dataUrl) => {
   $('v-title').textContent = file.name;
   $('v-pg-ctrl').style.display = 'flex';
   pdfDoc = null; pptxSlides = []; pptxTexts = []; ttsPageTexts = {}; book = null; marks = {};
-  page.textContent = 'Opening the book…';
+  page.textContent = file.type === 'docx' ? 'Opening the document…' : 'Opening the book…';
+  $('epub-prev').textContent = 'Previous ' + (file.type === 'docx' ? 'section' : 'chapter');
+  $('epub-next').textContent = 'Next ' + (file.type === 'docx' ? 'section' : 'chapter');
   resize(size);
   try {
     const binary = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), c => c.charCodeAt(0));
-    const [parsed, saved] = await Promise.all([parse(binary), dbGet(`users/${uid()}/annotations/${file.id}`).catch(() => null)]);
+    const [parsed, saved] = await Promise.all([file.type === 'docx' ? parseDocx(binary) : parse(binary), dbGet(`users/${uid()}/annotations/${file.id}`).catch(() => null)]);
     if (mine !== run) return;
     book = parsed; marks = saved || {};
     pptxSlides = book.chapters; pptxTexts = book.chapters.map(c => c.text);
@@ -162,7 +195,7 @@ window.openEPUB = async (file, dataUrl) => {
     show((+localStorage.getItem('folio_page_' + file.id) || 1) - 1);
     updateReadingProgressBar();
   } catch (e) {
-    if (mine === run) page.textContent = e.message || "This book couldn't be opened.";
+    if (mine === run) page.textContent = e.message || "This file couldn't be opened.";
   }
 };
 
@@ -281,7 +314,7 @@ runSearch = wrap(runSearch, () => {
   });
   out.replaceChildren(...(hits.length ? hits.map(h => {
     const el = document.createElement('button'), where = document.createElement('b'), text = document.createElement('span');
-    el.className = 'epub-hit'; where.textContent = 'Chapter ' + (h.i + 1); text.textContent = h.text;
+    el.className = 'epub-hit'; where.textContent = (part() === 'section' ? 'Section ' : 'Chapter ') + (h.i + 1); text.textContent = h.text;
     el.append(where, text); el.onclick = () => show(h.i);
     return el;
   }) : [Object.assign(document.createElement('div'), { className: 'epub-hit', textContent: 'No matches' })]));

@@ -163,9 +163,9 @@ async function loadData(){
 let uploadType='pdf';
 function openUpload(t){
   uploadType=t;
-  document.getElementById('up-title').textContent={pdf:'Add PDF',epub:'Add EPUB',any:'Add a file'}[t]||'Add PPTX';
-  document.getElementById('up-hint').textContent={pdf:'Accepts PDF files',epub:'Accepts EPUB books',any:'Accepts PDF, PPTX and EPUB files'}[t]||'Accepts PPTX / PPT files';
-  document.getElementById('fi').accept={pdf:'.pdf',epub:'.epub',any:'.pdf,.pptx,.ppt,.epub'}[t]||'.pptx,.ppt';
+  document.getElementById('up-title').textContent={pdf:'Add PDF',epub:'Add EPUB',docx:'Add Word document',any:'Add a file'}[t]||'Add PPTX';
+  document.getElementById('up-hint').textContent={pdf:'Accepts PDF files',epub:'Accepts EPUB books',docx:'Accepts Word (.docx) files',any:'Accepts PDF, PPTX, Word and EPUB files'}[t]||'Accepts PPTX / PPT files';
+  document.getElementById('fi').accept={pdf:'.pdf',epub:'.epub',docx:'.docx',any:'.pdf,.pptx,.ppt,.docx,.epub'}[t]||'.pptx,.ppt';
   document.getElementById('up-prog-wrap').style.display='none';
   document.getElementById('upload-modal').classList.add('open');
 }
@@ -177,11 +177,12 @@ function handleFile(e){const f=e.target.files[0];if(f)processUpload(f);e.target.
 
 async function processUpload(file){
   const ext=file.name.split('.').pop().toLowerCase();
-  const type=uploadType!=='any'?uploadType:ext==='pdf'?'pdf':ext==='epub'?'epub':['pptx','ppt'].includes(ext)?'pptx':null;
-  if(!type){toast('Choose a PDF, PPTX or EPUB file');return}
+  const type=uploadType!=='any'?uploadType:ext==='pdf'?'pdf':ext==='epub'?'epub':ext==='docx'?'docx':['pptx','ppt'].includes(ext)?'pptx':null;
+  if(!type){toast('Choose a PDF, PPTX, Word or EPUB file');return}
   if(uploadType==='pdf'&&ext!=='pdf'){toast('Please select a PDF file');return}
   if(uploadType==='pptx'&&!['pptx','ppt'].includes(ext)){toast('Please select a PPTX file');return}
   if(uploadType==='epub'&&ext!=='epub'){toast('Please select an EPUB file');return}
+  if(uploadType==='docx'&&ext!=='docx'){toast('Please select a .docx file');return}
 
   if(!await FolioPlan.room(file.size))return;
 
@@ -232,8 +233,8 @@ async function processUpload(file){
 
   fill.style.width='65%';lbl.textContent='Uploading to cloud…';
   try{
-    await FolioPlan.storeFile({name:file.name,type,size:file.size,folderId:currentFolderId||null},base64,(i,n)=>{
-      fill.style.width=(65+i/n*34)+'%';lbl.textContent=`Saving part ${i}/${n}…`;
+    await FolioPlan.storeFile({name:file.name,type,size:file.size,folderId:currentFolderId||null},file,(done,total)=>{
+      fill.style.width=(65+done/total*34)+'%';lbl.textContent=`Saving… ${Math.round(done/total*100)}%`;
     });
   }catch(e){closeUpload();toast(e.message||'Upload failed');return}
 
@@ -363,7 +364,7 @@ function renderFiles(){
   }
   const grid=document.getElementById('files-grid');let items=[];
   if(!currentFolderId&&(filter==='all'||filter==='folder'))allFolders.forEach(f=>{if(!search||f.name.toLowerCase().includes(search))items.push({...f,_type:'folder'})});
-  let files=allFiles.filter(f=>{if(currentFolderId)return f.folderId===currentFolderId;if(filter==='fav')return f.fav;if(filter==='pdf')return f.type==='pdf';if(filter==='pptx')return f.type==='pptx';if(filter==='epub')return f.type==='epub';return true});
+  let files=allFiles.filter(f=>{if(currentFolderId)return f.folderId===currentFolderId;if(filter==='fav')return f.fav;if(filter==='pdf')return f.type==='pdf';if(filter==='docx')return f.type==='docx';if(filter==='pptx')return f.type==='pptx';if(filter==='epub')return f.type==='epub';return true});
   if(search)files=files.filter(f=>f.name.toLowerCase().includes(search));
   if(sort==='oldest')files.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
   else if(sort==='name')files.sort((a,b)=>a.name.localeCompare(b.name));
@@ -481,7 +482,7 @@ async function fileDataUrl(f){
   if(!rawB64){toast('File data missing — please re-upload');return ''}
   if(f.mimePrefix)return f.mimePrefix+rawB64;
   if(rawB64.startsWith('data:'))return rawB64;
-  const mime={pdf:'application/pdf',epub:'application/epub+zip'}[f.type]||'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  const mime={pdf:'application/pdf',epub:'application/epub+zip',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}[f.type]||'application/vnd.openxmlformats-officedocument.presentationml.presentation';
   return `data:${mime};base64,${rawB64}`;
 }
 // Open
@@ -503,7 +504,7 @@ async function openFileById(id){
   }catch(e){toast('Could not validate file');return}
 
   activeFileId=id;activeFileType=f.type;activeFileObj=f;
-  if(f.type==='pdf')openPDF(f,data);else if(f.type==='epub')openEPUB(f,data);else openPPTX(f,data);
+  if(f.type==='pdf')openPDF(f,data);else if(f.type==='epub'||f.type==='docx')openEPUB(f,data);else openPPTX(f,data);
 }
 
 // Storage info
@@ -1550,8 +1551,8 @@ function showPPTXSlide(i){
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function reEsc(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
 function fmtDate(ts){if(!ts)return'';return new Date(ts).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}
-function fIcon(t,s=18){if(t==='epub')return`<svg width="${s}" height="${s}" fill="none" viewBox="0 0 18 18" stroke="#6cbf7a" stroke-width="1.4" stroke-linejoin="round"><path d="M9 4.5C7.5 3.3 5 3 2.5 3.4v10.4c2.5-.4 5-.1 6.5 1.1 1.5-1.2 4-1.5 6.5-1.1V3.4C13 3 10.5 3.3 9 4.5zM9 4.5v10.4"/></svg>`;if(t==='pdf')return`<svg width="${s}" height="${s}" fill="none" viewBox="0 0 18 18"><path d="M4 2h7l4 4v10a1 1 0 01-1 1H4a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="#e07070" stroke-width="1.4"/><path d="M11 2v4h4" stroke="#e07070" stroke-width="1.2"/><path d="M6 9h6M6 12h4" stroke="#e07070" stroke-width="1.2" stroke-linecap="round"/></svg>`;return`<svg width="${s}" height="${s}" fill="none" viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="11" rx="1.5" stroke="#c8a96e" stroke-width="1.4"/><path d="M5 11.5h8" stroke="#c8a96e" stroke-width="1.3" stroke-linecap="round"/><path d="M9 14.5v1.5" stroke="#c8a96e" stroke-width="1.3" stroke-linecap="round"/><path d="M6 14.5h6" stroke="#c8a96e" stroke-width="1.3" stroke-linecap="round"/></svg>`}
-function fThumb(t){if(t==='epub')return`<svg width="44" height="44" fill="none" viewBox="0 0 44 44" stroke="rgba(108,191,122,.6)" stroke-width="1.8" stroke-linejoin="round"><path d="M22 12c-3.5-3-9-3.7-15-2.8v24c6-.9 11.500-.2 15 2.8 3.5-3 9-3.7 15-2.8v-24c-6-.9-11.500-.2-15 2.8zM22 12v24" fill="rgba(108,191,122,.1)"/></svg>`;if(t==='pdf')return`<svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="8" y="4" width="22" height="30" rx="4" fill="rgba(224,85,85,.1)" stroke="rgba(224,85,85,.45)" stroke-width="1.8"/><path d="M24 4v8h7" stroke="rgba(224,85,85,.45)" stroke-width="1.5"/><path d="M12 16h16M12 21h12M12 26h8" stroke="rgba(224,85,85,.45)" stroke-width="1.5" stroke-linecap="round"/></svg>`;return`<svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="4" y="8" width="36" height="24" rx="3" fill="rgba(200,169,110,.1)" stroke="rgba(200,169,110,.45)" stroke-width="1.8"/><path d="M12 34h20" stroke="rgba(200,169,110,.45)" stroke-width="1.5" stroke-linecap="round"/><path d="M22 32v2" stroke="rgba(200,169,110,.45)" stroke-width="1.5" stroke-linecap="round"/><path d="M10 28l5-10 4 6 3-4 5 8" stroke="rgba(200,169,110,.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
+function fIcon(t,s=18){if(t==='docx')return`<svg width="${s}" height="${s}" fill="none" viewBox="0 0 18 18" stroke="#5b9bd5" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="M10.5 2H5a1 1 0 00-1 1v12a1 1 0 001 1h8a1 1 0 001-1V5.5zM10.5 2v3.5H14M6 9l1.2 4L9 9.5l1.8 3.5L12 9"/></svg>`;if(t==='epub')return`<svg width="${s}" height="${s}" fill="none" viewBox="0 0 18 18" stroke="#6cbf7a" stroke-width="1.4" stroke-linejoin="round"><path d="M9 4.5C7.5 3.3 5 3 2.5 3.4v10.4c2.5-.4 5-.1 6.5 1.1 1.5-1.2 4-1.5 6.5-1.1V3.4C13 3 10.5 3.3 9 4.5zM9 4.5v10.4"/></svg>`;if(t==='pdf')return`<svg width="${s}" height="${s}" fill="none" viewBox="0 0 18 18"><path d="M4 2h7l4 4v10a1 1 0 01-1 1H4a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="#e07070" stroke-width="1.4"/><path d="M11 2v4h4" stroke="#e07070" stroke-width="1.2"/><path d="M6 9h6M6 12h4" stroke="#e07070" stroke-width="1.2" stroke-linecap="round"/></svg>`;return`<svg width="${s}" height="${s}" fill="none" viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="11" rx="1.5" stroke="#c8a96e" stroke-width="1.4"/><path d="M5 11.5h8" stroke="#c8a96e" stroke-width="1.3" stroke-linecap="round"/><path d="M9 14.5v1.5" stroke="#c8a96e" stroke-width="1.3" stroke-linecap="round"/><path d="M6 14.5h6" stroke="#c8a96e" stroke-width="1.3" stroke-linecap="round"/></svg>`}
+function fThumb(t){if(t==='docx')return`<svg width="44" height="44" fill="none" viewBox="0 0 18 18" stroke="rgba(91,155,213,.65)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"><path d="M10.5 2H5a1 1 0 00-1 1v12a1 1 0 001 1h8a1 1 0 001-1V5.5zM10.5 2v3.5H14M6 9l1.2 4L9 9.5l1.8 3.5L12 9"/></svg>`;if(t==='epub')return`<svg width="44" height="44" fill="none" viewBox="0 0 44 44" stroke="rgba(108,191,122,.6)" stroke-width="1.8" stroke-linejoin="round"><path d="M22 12c-3.5-3-9-3.7-15-2.8v24c6-.9 11.500-.2 15 2.8 3.5-3 9-3.7 15-2.8v-24c-6-.9-11.500-.2-15 2.8zM22 12v24" fill="rgba(108,191,122,.1)"/></svg>`;if(t==='pdf')return`<svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="8" y="4" width="22" height="30" rx="4" fill="rgba(224,85,85,.1)" stroke="rgba(224,85,85,.45)" stroke-width="1.8"/><path d="M24 4v8h7" stroke="rgba(224,85,85,.45)" stroke-width="1.5"/><path d="M12 16h16M12 21h12M12 26h8" stroke="rgba(224,85,85,.45)" stroke-width="1.5" stroke-linecap="round"/></svg>`;return`<svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="4" y="8" width="36" height="24" rx="3" fill="rgba(200,169,110,.1)" stroke="rgba(200,169,110,.45)" stroke-width="1.8"/><path d="M12 34h20" stroke="rgba(200,169,110,.45)" stroke-width="1.5" stroke-linecap="round"/><path d="M22 32v2" stroke="rgba(200,169,110,.45)" stroke-width="1.5" stroke-linecap="round"/><path d="M10 28l5-10 4 6 3-4 5 8" stroke="rgba(200,169,110,.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
 
 let toastT;function toast(m){const el=document.getElementById('toast');el.textContent=m;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2800)}
 
@@ -1852,10 +1853,10 @@ async function handleFolderExplorer(e){
   if(!files.length)return;
 
   // Filter to supported formats
-  const supported=files.filter(f=>['pdf','pptx','ppt','epub'].includes(f.name.split('.').pop().toLowerCase()));
+  const supported=files.filter(f=>['pdf','pptx','ppt','docx','epub'].includes(f.name.split('.').pop().toLowerCase()));
 
   if(!supported.length){
-    toast('No PDF, PPTX or EPUB files found. Please select supported files.');
+    toast('No PDF, PPTX, Word or EPUB files found. Please select supported files.');
     return;
   }
 
@@ -1926,7 +1927,7 @@ async function handleFolderExplorer(e){
 
 async function importSingleFile(file,folderId){
   const ext=file.name.split('.').pop().toLowerCase();
-  const type=ext==='pdf'?'pdf':ext==='epub'?'epub':'pptx';
+  const type=ext==='pdf'?'pdf':ext==='epub'?'epub':ext==='docx'?'docx':'pptx';
 
   if(!await FolioPlan.room(file.size))throw new Error('Not enough storage left');
 

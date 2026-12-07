@@ -22,7 +22,7 @@ function download(name, text, type) {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 const list = v => Object.values(v || {}).filter(Boolean);
-const unitOf = type => type === 'pptx' ? 'Slide' : type === 'epub' ? 'Chapter' : 'Page';
+const unitOf = type => type === 'pptx' ? 'Slide' : type === 'epub' ? 'Chapter' : type === 'docx' ? 'Section' : 'Page';
 
 // ── Reading position, shared between devices ──
 let wanted = null, openedAt = 0, saved = '';
@@ -38,6 +38,7 @@ function remember(force) {
   const key = activeFileId + ':' + at.page;
   if (key === saved) return;
   saved = key;
+  window.FolioExtras?.add();
   localStorage.setItem('folio_page_' + activeFileId, at.page);
   dbSet(`users/${uid()}/progress/${activeFileId}`, { ...at, at: Date.now() }).catch(() => { saved = ''; });
 }
@@ -163,6 +164,11 @@ function schedule(card, grade, now = Date.now()) {
   interval = Math.min(365, Math.round(interval));
   return { due: now + interval * DAY, interval, ease: Math.round(ease * 100) / 100, reps: reps + 1 };
 }
+// Anki's own text import format: the header lines pick the separator and the deck.
+function ankiText(deck) {
+  const field = v => '"' + String(v).replace(/[\t\r\n]+/g, ' ').replace(/"/g, '""') + '"';
+  return ['#separator:tab', '#html:false', '#deck:' + deck.name.replace(/\s+/g, ' '), ...deck.cards.map(c => field(c.front) + '\t' + field(c.back))].join('\n') + '\n';
+}
 let decks = [], srs = {}, session = null, reviewing = false;
 const isDue = c => !srs[c.id] || srs[c.id].due <= Date.now();
 async function renderReview() {
@@ -195,7 +201,10 @@ function drawDecks() {
             // Leading symbols are neutralised so a spreadsheet never runs a card as a formula.
             const cell = v => '"' + String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
             download(d.name + '.csv', ['Front,Back', ...d.cards.map(c => cell(c.front) + ',' + cell(c.back))].join('\r\n'), 'text/csv');
-          } }, 'Export'),
+          } }, 'Export CSV'),
+          el('button', { class: 'btn btn-ghost', onclick: async () => {
+            if (await FolioPlan.allow('export')) download(d.name + '.txt', ankiText(d), 'text/plain');
+          } }, 'Export Anki'),
           el('button', { class: 'btn btn-primary', onclick: () => d.cards.length ? start(mine.length ? mine : d.cards) : toast('This deck is empty') }, mine.length ? 'Review' : 'Practise')));
     }));
 }
@@ -219,6 +228,7 @@ function reveal() { if (session && !session.shown) { session.shown = true; step(
 function grade(g) {
   if (!session?.shown) return;
   const card = session.queue.shift();
+  window.FolioExtras?.add();
   srs[card.id] = schedule(srs[card.id], g);
   dbSet(`users/${uid()}/srs/${card.id}`, srs[card.id]).catch(() => toast("Couldn't save your progress"));
   if (g === 0) session.queue.splice(Math.min(3, session.queue.length), 0, card);
@@ -241,5 +251,5 @@ function refresh() {
 }
 const basicDash = renderDash;
 renderDash = () => { basicDash(); refresh(); };
-window.FolioStudy = { openAt, schedule, gapCard };
+window.FolioStudy = { openAt, schedule, gapCard, ankiText };
 })();

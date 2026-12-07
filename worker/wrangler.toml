@@ -9,6 +9,8 @@ ALLOWED_ORIGINS = "https://giovannibonsague.github.io"
 MODEL = "gpt-6-luna"
 # Safety net for your bill: total uncached AI calls per day across all users
 DAILY_GLOBAL_LIMIT = "2000"
+# Safety net for your bill: total stored bytes across all users (8 GB)
+TOTAL_STORAGE_BYTES = "8000000000"
 # Checkout (see README). Price IDs are not secret; the Stripe keys are, so set those with wrangler.
 SITE_URL = "https://giovannibonsague.github.io/Folio"
 FIREBASE_DB_URL = "https://group-chat-9f06f-default-rtdb.firebaseio.com"

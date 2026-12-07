@@ -1,4 +1,4 @@
-// Account page: current plan, billing and deleting the account.
+// Settings page: study goal, current plan, billing and deleting the account.
 (() => {
 const card = document.createElement('div');
 card.className = 'acct-card';
@@ -17,7 +17,12 @@ danger.innerHTML = `<div class="acct-title">Delete account</div>
     <div class="acct-row"><button class="btn btn-primary" type="submit" id="del-go">Delete everything</button><button class="btn btn-ghost" type="button" id="del-cancel">Cancel</button></div>
     <div class="acct-text" id="del-msg" role="status"></div>
   </form>`;
-document.querySelector('#page-account .acct-scroll').append(card, danger);
+const study = document.createElement('div');
+study.className = 'acct-card';
+study.innerHTML = `<div class="acct-title">Study</div>
+  <label class="form-lbl" for="goal">Daily goal (pages read and cards answered)</label>
+  <select class="form-input" id="goal">${[5, 10, 20, 30, 50, 100].map(n => `<option value="${n}">${n}</option>`).join('')}</select>`;
+document.querySelector('#page-account .acct-scroll').append(study, card, danger);
 const $ = id => document.getElementById(id);
 
 async function api(path, method = 'POST') {
@@ -62,6 +67,14 @@ $('del-form').onsubmit = async e => {
     } else await _FB.deleteUser(user);
   } catch (err) { say(err.message || 'Something went wrong. Try again.'); $('del-go').disabled = false; }
 };
+$('goal').onchange = async () => {
+  try { await dbSet(`users/${uid()}/profile/goal`, +$('goal').value); toast('Daily goal saved'); } catch { toast("Couldn't save your goal"); }
+};
 const basicLoad = loadData;
-loadData = (...args) => { const result = basicLoad(...args); show(); return result; };
+loadData = (...args) => {
+  const result = basicLoad(...args);
+  show();
+  window.FolioExtras?.goal().then(n => { $('goal').value = n; }).catch(() => {});
+  return result;
+};
 })();

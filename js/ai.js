@@ -52,7 +52,7 @@ async function api(path, { method, body } = {}) {
 
 // ── Reading the open document ──
 const isSlides = () => activeFileType !== 'pdf'; // slides, or the chapters of a book
-const unit = () => ({ pptx: 'Slide', epub: 'Chapter' })[activeFileType] || 'Page';
+const unit = () => ({ pptx: 'Slide', epub: 'Chapter', docx: 'Section' })[activeFileType] || 'Page';
 const total = () => isSlides() ? pptxSlides.length : (pdfDoc?.numPages || 0);
 const current = () => isSlides() ? pptxCurrent + 1 : pdfPage;
 const textOf = async n => isSlides() ? (pptxTexts[n - 1] || '') : ttsGetPageText(n);

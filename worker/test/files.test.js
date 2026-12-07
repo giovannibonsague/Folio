@@ -60,3 +60,16 @@ test('deleting the account removes stored files', async () => {
   assert.equal((await call('/api/account', { method: 'DELETE' })).status, 200);
   assert.deepEqual([...env.FILES.map.keys()], ['bob/one']);
 });
+
+test('total storage across all users is capped', async () => {
+  const { call } = await setup({ TOTAL_STORAGE_BYTES: '100' });
+  assert.equal((await call('/api/files/a', { raw: bytes(60) })).status, 200);
+  const full = await call('/api/files/b', { user: 'bob', raw: bytes(41) });
+  assert.equal(full.status, 507);
+  assert.equal(full.body.error, 'server_full');
+  assert.equal((await call('/api/files', { user: 'bob' })).body.room, 40);
+  assert.equal((await call('/api/files/b', { user: 'bob', raw: bytes(40) })).status, 200);
+  assert.equal((await call('/api/files/a', { raw: bytes(60) })).status, 200);
+  await call('/api/files/a', { method: 'DELETE' });
+  assert.equal((await call('/api/files/c', { raw: bytes(60) })).status, 200);
+});
