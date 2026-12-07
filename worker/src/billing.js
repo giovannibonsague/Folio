@@ -1,3 +1,4 @@
+import { purgeFiles } from './files.js';
 // Stripe subscriptions. Prices are chosen by the server; the browser only names a plan.
 import { ApiError } from './util.js';
 import { getAccount } from './quota.js';
@@ -131,6 +132,7 @@ export async function deleteAccount(env, userId, fetcher) {
     for (const x of subs?.data || []) if (!ENDED.includes(x.status)) await stripe(env, fetcher, `subscriptions/${encodeURIComponent(x.id)}`, null, 'DELETE');
   } else if (mine?.subscription_id) await stripe(env, fetcher, `subscriptions/${encodeURIComponent(mine.subscription_id)}`, null, 'DELETE');
   await syncEntitlement(env, userId, 'free', fetcher);
+  await purgeFiles(env, userId);
   // The month's credit count stays, so deleting data can't be used to refill free credits.
   await env.DB.batch([
     ...['cards', 'decks', 'ai_cache', 'billing'].map(table => env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId)),

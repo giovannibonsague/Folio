@@ -41,6 +41,13 @@
         "moodLog": {},
         "$other": {
           ".validate": false
+        },
+        "drawings": {
+          "$file": {
+            "$page": {
+              ".validate": "newData.isString() && newData.val().length <= 3000000"
+            }
+          }
         }
       }
     },

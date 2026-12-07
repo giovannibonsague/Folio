@@ -48,7 +48,7 @@ function keep(key, state) {
   annotations[key] = { drawing, elements: els, ...(highlights.length ? { highlights } : {}) };
   save(key);
 }
-const save = key => dbSet(`users/${uid()}/annotations/${activeFileId}/${key}`, annotations[key]).catch(() => toast("Couldn't save your changes"));
+const save = key => putPage(key).catch(() => toast("Couldn't save your changes"));
 function commit(key) {
   if (restoring) return;
   const before = known.get(key), after = snapshot(key);

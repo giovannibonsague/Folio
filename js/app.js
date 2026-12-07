@@ -465,52 +465,33 @@ async function renderHistory(){
 }
 async function clearHistory(){if(!confirm('Clear all history?'))return;await dbDel(`users/${uid()}/history`);renderHistory();toast('History cleared')}
 
+// The whole document as a data URL, from the cloud store or from the older database pieces.
+async function fileDataUrl(f){
+  if(f.store==='r2'){
+    try{
+      if(f.size>5*1024*1024)toast('Downloading…');
+      return await FolioFiles.toDataUrl(await FolioFiles.download(f.id),f.type);
+    }catch(e){toast(e.message||'Could not load this file');return ''}
+  }
+  if(f.data)return f.data;
+  let chunkData=await dbGet(`users/${uid()}/chunks/${f.id}`);
+  if(!chunkData&&f.chunks)chunkData=f.chunks;
+  let rawB64='';
+  if(chunkData)rawB64=Array.isArray(chunkData)?chunkData.join(''):Object.keys(chunkData).sort((a,b)=>+a-+b).map(k=>chunkData[k]).join('');
+  if(!rawB64){toast('File data missing — please re-upload');return ''}
+  if(f.mimePrefix)return f.mimePrefix+rawB64;
+  if(rawB64.startsWith('data:'))return rawB64;
+  const mime={pdf:'application/pdf',epub:'application/epub+zip'}[f.type]||'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  return `data:${mime};base64,${rawB64}`;
+}
 // Open
 async function openFileById(id){
   const f=allFiles.find(x=>x.id===id);if(!f){toast('File not found');return}
   addHistory(id,f.name,f.type);
 
-  let data='';
+  let data=await fileDataUrl(f);
 
-  if(f.data){
-    // Legacy: full data URL stored directly in file metadata
-    data=f.data;
-  } else {
-    // Load chunks from separate path (new format) or old embedded path
-    let rawB64='';
-    let chunkData=null;
-
-    // Try new separate path first: users/{uid}/chunks/{fileId}/
-    const newChunks=await dbGet(`users/${uid()}/chunks/${id}`);
-    if(newChunks){
-      chunkData=newChunks;
-    } else if(f.chunks){
-      // Old format: chunks were embedded in file node
-      chunkData=f.chunks;
-    }
-
-    if(chunkData){
-      if(Array.isArray(chunkData)){
-        rawB64=chunkData.join('');
-      } else {
-        const keys=Object.keys(chunkData).sort((a,b)=>+a-+b);
-        rawB64=keys.map(k=>chunkData[k]).join('');
-      }
-    }
-
-    if(!rawB64){toast('File data missing — please re-upload');return}
-
-    if(f.mimePrefix){
-      data=f.mimePrefix+rawB64;
-    } else if(rawB64.startsWith('data:')){
-      data=rawB64;
-    } else {
-      const mime={pdf:'application/pdf',epub:'application/epub+zip'}[f.type]||'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-      data=`data:${mime};base64,${rawB64}`;
-    }
-  }
-
-  if(!data){toast('File data missing — please re-upload');return}
+  if(!data)return;
 
   // Validate & pad base64
   try{
@@ -625,6 +606,7 @@ async function openPDF(file,dataUrl){
     pdfScale=fitScale();zoomPercent=0;
 
     annotations=await dbGet(`users/${uid()}/annotations/${activeFileId}`)||{};
+    await loadDrawings();
 
     // Build all page placeholder divs
     buildPagePlaceholders();
@@ -885,9 +867,8 @@ function updateThumbActive(){document.querySelectorAll('#thumb-list .thumb-item'
 async function downloadEditedFile(){
   if(activeFileType==='pptx'){
     const f=activeFileObj;
-    let url='';
-    if(f.data)url=f.data;
-    else if(f.chunks){const keys=Array.isArray(f.chunks)?f.chunks:Object.keys(f.chunks).sort((a,b)=>+a-+b).map(k=>f.chunks[k]);url=keys.join('')}
+    const url=await fileDataUrl(f);
+    if(!url)return;
     const a=document.createElement('a');a.href=url;a.download=f.name;a.click();return;
   }
   const pc=pageCanvases[pdfPage];if(!pc)return;
@@ -1384,15 +1365,30 @@ async function saveAnnotations(){
   if(!annotations[pg])annotations[pg]={};
   const highlights=annotations[pg].highlights;
   annotations[pg]={drawing:drawingUrl,elements,...(highlights?{highlights}:{})};
-  await dbSet(`users/${uid()}/annotations/${activeFileId}/${pg}`,annotations[pg]);
+  await putPage(pg);
   toast('Annotations saved for page '+pg);
+}
+// Pen drawings are large, so they live apart from the small highlight and text data and only load for the open file.
+async function putPage(pg){
+  const file=activeFileId,u=uid(),a=annotations[pg];
+  if(!a)return Promise.all([dbDel(`users/${u}/annotations/${file}/${pg}`),dbDel(`users/${u}/drawings/${file}/${pg}`)]);
+  const{drawing,...rest}=a;
+  return Promise.all([
+    drawing?dbSet(`users/${u}/drawings/${file}/${pg}`,drawing):dbDel(`users/${u}/drawings/${file}/${pg}`),
+    Object.keys(rest).length?dbSet(`users/${u}/annotations/${file}/${pg}`,rest):dbDel(`users/${u}/annotations/${file}/${pg}`)]);
+}
+async function loadDrawings(){
+  const file=activeFileId,drawn=await dbGet(`users/${uid()}/drawings/${file}`)||{},old=[];
+  for(const[n,url]of Object.entries(drawn))(annotations[n]??={}).drawing=url;
+  for(const n of Object.keys(annotations))if(annotations[n]?.drawing&&!drawn[n])old.push(n); // saved before drawings had their own place
+  for(const n of old)await putPage(n).catch(()=>{});
 }
 async function clearAnnos(){
   const pg=pdfPage;const pc=pageCanvases[pg];
   if(pc?.annoLayer)pc.annoLayer.innerHTML='';
   if(pc?.drawCtx)pc.drawCtx.clearRect(0,0,pc.drawCanvas.width,pc.drawCanvas.height)
   delete annotations[pg];
-  if(activeFileId)await dbDel(`users/${uid()}/annotations/${activeFileId}/${pg}`);
+  if(activeFileId)await putPage(pg);
   renderAnnoList();toast('Cleared page '+pg);
 }
 
@@ -1934,16 +1930,8 @@ async function importSingleFile(file,folderId){
 
   if(!await FolioPlan.room(file.size))throw new Error('Not enough storage left');
 
-  // Read file as data URL
-  const base64=await new Promise((res,rej)=>{
-    const r=new FileReader();
-    r.onload=ev=>res(ev.target.result);
-    r.onerror=()=>rej(new Error('Read failed'));
-    r.readAsDataURL(file);
-  });
-
-  await FolioPlan.storeFile({name:file.name,type,size:file.size,folderId},base64,(i,n)=>{
-    document.getElementById('fi-current').textContent=`${file.name} — part ${i}/${n}`;
+  await FolioPlan.storeFile({name:file.name,type,size:file.size,folderId},file,(done,total)=>{
+    document.getElementById('fi-current').textContent=`${file.name} — ${Math.min(100,Math.round(done/total*100))}%`;
   });
 }
 
@@ -2178,13 +2166,8 @@ async function startCompare(fileId){
   document.getElementById('compare-picker').classList.remove('open');
   const f=allFiles.find(x=>x.id===fileId);if(!f)return;
   // Load second doc
-  const newChunks=await dbGet(`users/${uid()}/chunks/${fileId}`);
-  let raw='';
-  if(newChunks){const keys=Object.keys(newChunks).sort((a,b)=>+a-+b);raw=keys.map(k=>newChunks[k]).join('')}
-  else if(f.chunks){const keys=Object.isArray?f.chunks:Object.keys(f.chunks).sort((a,b)=>+a-+b);raw=(Array.isArray(f.chunks)?f.chunks:keys.map(k=>f.chunks[k])).join('')}
-  if(!raw){toast('Could not load second document');return}
-  const mime='application/pdf';
-  const data=f.mimePrefix?f.mimePrefix+raw:`data:${mime};base64,${raw}`;
+  const data=await fileDataUrl(f);
+  if(!data){toast('Could not load second document');return}
   const b64=(data.split(',')[1]+'===').slice(0,Math.ceil(data.split(',')[1].length/4)*4);
   const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
   cmpDocA=pdfDoc;
@@ -2437,7 +2420,7 @@ function hideShortcuts(){document.getElementById('shortcuts-panel').classList.re
 const TOUR_STEPS=[
   {selector:'#nav',title:'Your Library',body:'The sidebar holds all your files, folders, notes, and history. Click items to navigate.',pos:'right'},
   {selector:'#page-dashboard',title:'Dashboard',body:'See your recent files, folders, and storage usage at a glance.',pos:'center'},
-  {selector:'#s-bar',title:'Cloud Storage',body:'Files are stored securely in Firebase as chunks. Upload PDFs and presentations here.',pos:'center'},
+  {selector:'#s-bar',title:'Cloud Storage',body:'Files are stored securely in the cloud. Upload PDFs and presentations here.',pos:'center'},
   {selector:'.nav-item[onclick*="openUpload"]',title:'Add Files',body:'Upload PDFs or PPTX presentations. Large files are chunked automatically.',pos:'right'},
   {selector:'#viewer .vbar',title:'Viewer Toolbar',body:'When you open a file you get zoom, themes, fullscreen, comparison, extraction, and sharing tools.',pos:'center'},
   {selector:'#vsidebar .stabs',title:'Sidebar Tabs',body:'Search text, browse page thumbnails, annotate, read aloud with TTS, manage bookmarks, and translate.',pos:'right'},
