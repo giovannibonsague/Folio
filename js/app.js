@@ -106,18 +106,7 @@ async function obNext(next){
     if(name&&_FB.auth.currentUser){await _FB.updateProfile(_FB.auth.currentUser,{displayName:name});updateAcctUI(_FB.auth.currentUser)}
   }
   if(obCurrentStep===2&&!onboardJob){toast('Please pick your role');return}
-  if(next===3){
-    // Customize invite step
-    const isStudent=onboardJob==='student';
-    document.getElementById('ob-invite-title').textContent=isStudent?'Invite friends or family':'Invite colleagues';
-    document.getElementById('ob-invite-sub').textContent=isStudent
-      ?'Share Folio with friends or family members!'
-      :'Invite co-workers, people at your company, or family.';
-    const rows=document.getElementById('ob-invite-rows');
-    rows.innerHTML=`
-      <div class="invite-row"><input class="form-input" type="email" placeholder="${isStudent?'Friend or family email':'Colleague email 1'}"><button class="btn btn-ghost" style="flex-shrink:0;font-size:12px">Invite</button></div>
-      <div class="invite-row" style="margin-top:8px"><input class="form-input" type="email" placeholder="${isStudent?'Another friend or family':'Colleague email 2'}"><button class="btn btn-ghost" style="flex-shrink:0;font-size:12px">Invite</button></div>`;
-  }
+  if(next===3)return finishOnboard();
   showObStep(next);
 }
 function selectJob(j){
@@ -129,6 +118,7 @@ function selectJob(j){
 async function finishOnboard(){
   document.getElementById('onboard-overlay').classList.remove('open');
   toast('Welcome to Folio!');
+  if(curPage==='dashboard')startTour();
 }
 
 // ═══ FIREBASE ═══
@@ -2278,54 +2268,6 @@ function fcAddFromSelection(q,a){
 }
 
 // ═══════════════════════════════════════════════════
-// COLLABORATIVE SHARING
-// ═══════════════════════════════════════════════════
-function openShareModal(){
-  if(!activeFileId){toast('Open a file first');return}
-  document.getElementById('share-filename').textContent=activeFileObj?.name||'this file';
-  document.getElementById('share-modal').classList.add('open');
-  loadShareList();
-  generateShareLink();
-}
-async function loadShareList(){
-  const list=document.getElementById('share-list');
-  const data=await dbGet(`shares/${activeFileId}/users`)||{};
-  const users=Object.entries(data);
-  if(!users.length){list.innerHTML='<div style="font-size:13px;color:var(--text3);padding:8px 0">No one has access yet</div>';return}
-  list.innerHTML=`<div style="font-size:11.5px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px">Has Access</div>`+
-    users.map(([email,perm])=>`
-      <div class="share-user-row">
-        <div class="share-avatar">${email[0].toUpperCase()}</div>
-        <div style="flex:1"><div style="font-size:13px;color:var(--text)">${esc(email)}</div><div style="font-size:11.5px;color:var(--text3)">${perm}</div></div>
-        <button onclick="revokeShare('${email}')" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:12px">Revoke</button>
-      </div>`).join('');
-}
-async function shareInvite(){
-  const email=document.getElementById('share-email').value.trim();
-  const perm=document.getElementById('share-perm').value;
-  if(!email){toast('Enter an email');return}
-  const encodedEmail=btoa(email).replace(/[^a-z0-9]/gi,'_');
-  await dbSet(`shares/${activeFileId}/users/${encodedEmail}`,perm);
-  await dbSet(`shares/${activeFileId}/meta`,{fileId:activeFileId,ownerUid:uid(),ownerEmail:_FB.auth.currentUser?.email,fileName:activeFileObj?.name});
-  // Notify recipient (stored in their inbox in Firebase)
-  await dbPush(`users_inbox/${encodedEmail}`,{type:'share',fileId:activeFileId,from:_FB.auth.currentUser?.email,perm,fileName:activeFileObj?.name,ts:Date.now()});
-  document.getElementById('share-email').value='';
-  await loadShareList();toast(`Invited ${email}`);
-}
-async function revokeShare(email){
-  const enc=btoa(email).replace(/[^a-z0-9]/gi,'_');
-  await dbDel(`shares/${activeFileId}/users/${enc}`);
-  await loadShareList();toast('Access revoked');
-}
-function generateShareLink(){
-  const link=`${location.origin}${location.pathname}?share=${activeFileId}`;
-  document.getElementById('share-link').value=link;
-}
-function copyShareLink(){
-  navigator.clipboard?.writeText(document.getElementById('share-link').value).then(()=>toast('Link copied')).catch(()=>toast('Copy from the field manually'));
-}
-
-// ═══════════════════════════════════════════════════
 // TRANSLATION (MyMemory — free, no API key needed)
 // ═══════════════════════════════════════════════════
 async function translatePage(){
@@ -2423,13 +2365,24 @@ const TOUR_STEPS=[
   {selector:'#page-dashboard',title:'Dashboard',body:'See your recent files, folders, and storage usage at a glance.',pos:'center'},
   {selector:'#s-bar',title:'Cloud Storage',body:'Files are stored securely in the cloud. Upload PDFs and presentations here.',pos:'center'},
   {selector:'.nav-item[onclick*="openUpload"]',title:'Add Files',body:'Upload PDFs or PPTX presentations. Large files are chunked automatically.',pos:'right'},
-  {selector:'#viewer .vbar',title:'Viewer Toolbar',body:'When you open a file you get zoom, themes, fullscreen, comparison, extraction, and sharing tools.',pos:'center'},
+  {selector:'#viewer .vbar',title:'Viewer Toolbar',body:'When you open a file you get zoom, themes, fullscreen, comparison, and extraction tools.',pos:'center'},
   {selector:'#vsidebar .stabs',title:'Sidebar Tabs',body:'Search text, browse page thumbnails, annotate, read aloud with TTS, manage bookmarks, and translate.',pos:'right'},
   {selector:'#mobile-bottom-nav',title:'Mobile Navigation',body:'On your phone, the bottom bar keeps navigation always accessible.',pos:'top'},
 ];
 let tourStep=0;
-function startTour(){
-  if(localStorage.getItem('folio_tour_done'))return;
+// Shown once per account, and counted as seen as soon as it appears, so leaving halfway doesn't bring it back.
+async function startTour(){
+  for(let i=0;i<100&&!(window._FB&&uid());i++)await new Promise(r=>setTimeout(r,100));
+  const id=window._FB&&uid();
+  if(!id||document.getElementById('onboard-overlay').classList.contains('open'))return;
+  const key='folio_tour_done_'+id;
+  try{
+    if(localStorage.getItem(key))return;
+    const seen=localStorage.getItem('folio_tour_done')||await dbGet(`users/${id}/profile/toured`);
+    localStorage.setItem(key,'1');
+    await dbSet(`users/${id}/profile/toured`,true);
+    if(seen)return;
+  }catch(e){return}
   tourStep=0;showTourStep();
   document.getElementById('tour-overlay').classList.add('active');
 }
@@ -2459,7 +2412,7 @@ function showTourStep(){
 }
 function tourNext(){tourStep++;if(tourStep>=TOUR_STEPS.length)tourFinish();else showTourStep()}
 function tourSkip(){tourFinish()}
-function tourFinish(){document.getElementById('tour-overlay').classList.remove('active');localStorage.setItem('folio_tour_done','1')}
+function tourFinish(){document.getElementById('tour-overlay').classList.remove('active')}
 
 // ═══ SELECTION TOOLBAR — ADD FLASHCARD OPTION ═══
 const _origShowSel=showSelectionToolbar;
