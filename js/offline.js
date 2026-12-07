@@ -97,7 +97,7 @@ loadData = (...args) => {
       write(`users/${id}/folders`, strip(allFolders));
       arrived = true;
       for (const key of await keys()) {
-        const m = typeof key === 'string' && key.startsWith(`users/${id}/`) && /\/(?:chunks|annotations|drawings|bookmarks|progress|r2)\/([^/]+)$/.exec(key);
+        const m = typeof key === 'string' && key.startsWith(`users/${id}/`) && /\/(?:chunks|annotations|drawings|bookmarks|progress|r2|text|ocr)\/([^/]+)$/.exec(key);
         if (m && !allFiles.some(f => f.id === m[1])) drop(key);
       }
     }, 15000);
@@ -141,7 +141,11 @@ const blob = {
 const clear = () => store('readwrite', s => s.clear()).catch(() => {});
 const basicOut = doSignOut;
 doSignOut = async () => { await clear(); await basicOut(); await clear(); };
-window.FolioOffline = { clear, blob };
+const local = {
+  get: key => uid() ? read(`users/${uid()}/${key}`) : undefined,
+  put: (key, value) => uid() ? write(`users/${uid()}/${key}`, value) : undefined,
+};
+window.FolioOffline = { clear, blob, local };
 addEventListener('offline', () => toast("You're offline. Recently opened documents still work."));
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

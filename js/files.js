@@ -1,7 +1,7 @@
 // Document contents live in Cloudflare R2, reached through the Worker. Falls back to the old
 // Firebase pieces when the Worker has no bucket yet.
 (() => {
-const MIME = { pdf: 'application/pdf', epub: 'application/epub+zip', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+const MIME = { pdf: 'application/pdf', epub: 'application/epub+zip', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
 const api = () => (window.FOLIO_AI_API || '').replace(/\/$/, '');
 const url = id => `${api()}/api/files/${encodeURIComponent(id)}`;
 const token = () => _FB.auth.currentUser.getIdToken();

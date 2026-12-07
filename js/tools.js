@@ -238,11 +238,11 @@ ruler.id = 'line-reader';
 ruler.innerHTML = '<i class="lr-top"></i><i class="lr-band"></i><i class="lr-bottom"></i>';
 document.body.append(ruler);
 let lineOn = false, lineY = 0, band = null;
-const area = () => $(slide() ? 'pptx-area' : activeFileType === 'epub' ? 'epub-scroll' : 'vca');
+const area = () => $(slide() ? 'pptx-area' : ['epub', 'docx'].includes(activeFileType) ? 'epub-scroll' : 'vca');
 // Every line of text currently laid out, top to bottom, in screen coordinates.
 function textLines() {
   const view = area().getBoundingClientRect(), boxes = [];
-  if (activeFileType === 'epub') {
+  if (['epub', 'docx'].includes(activeFileType)) {
     const walker = document.createTreeWalker($('epub-page'), NodeFilter.SHOW_TEXT), range = document.createRange();
     while (walker.nextNode()) {
       const box = walker.currentNode.parentElement.getBoundingClientRect();
