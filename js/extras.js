@@ -180,5 +180,80 @@ async function scanned(n) {
 const rendered = window.onPageRendered;
 window.onPageRendered = n => { rendered?.(n); scanned(n).catch(() => {}); };
 
-window.FolioExtras = { add, goal, streakOf, matches, GOAL };
+// ── Define a word ──
+const wordOf = text => /^[\p{L}][\p{L}'’-]{1,39}$/u.exec(String(text).trim().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ''))?.[0] || '';
+const closeDefine = () => $('define-box')?.remove();
+async function define(word) {
+  closeDefine();
+  const file = activeFileObj ? { id: activeFileId, name: activeFileObj.name } : null;
+  const body = el('div', {}, 'Looking it up…');
+  const box = el('div', { id: 'define-box', role: 'dialog', 'aria-label': 'Definition' },
+    el('div', { class: 'define-head' }, el('strong', {}, word), el('button', { class: 'btn btn-ghost', onclick: closeDefine }, 'Close')), body);
+  document.body.append(box);
+  let meanings;
+  try {
+    const res = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(word.toLowerCase()));
+    if (res.status === 404) return body.replaceChildren('No definition found.');
+    if (!res.ok) throw new Error();
+    meanings = (await res.json()).flatMap(e => e.meanings).flatMap(m => m.definitions.slice(0, 1).map(d => ({ part: m.partOfSpeech, text: d.definition }))).slice(0, 3);
+  } catch { return body.replaceChildren("Couldn't reach the dictionary. Check your connection."); }
+  const save = el('button', { class: 'btn btn-primary' }, 'Save as flashcard');
+  save.onclick = async () => {
+    save.disabled = true;
+    try {
+      const added = await FolioStudy.addCard(file, word, meanings[0].text.slice(0, 500));
+      save.textContent = added ? 'Saved to Review' : 'Already in your cards';
+    } catch (e) { save.disabled = false; toast(e.message || "Couldn't save the card"); }
+  };
+  body.replaceChildren(...meanings.map(m => el('p', {}, el('em', {}, m.part + ' '), m.text)),
+    ...(file && meanings.length ? [save] : []), el('p', { class: 'lib-note' }, 'English definitions from Wiktionary'));
+}
+const basicSelect = showSelectionToolbar;
+showSelectionToolbar = sel => {
+  const word = wordOf(sel.toString());
+  basicSelect(sel);
+  const bar = $('sel-toolbar');
+  if (!bar) return;
+  // Releasing the mouse on the toolbar runs this again before the click lands, so keep the same button.
+  const old = bar.querySelector('[data-define]');
+  if (old?.dataset.define === word) return;
+  old?.remove();
+  if (word) bar.prepend(el('button', { class: 'btn btn-ghost', 'data-define': word, onclick: () => { dismissSelToolbar(); define(word); } }, 'Define'));
+};
+const closeWithDefine = closeViewer;
+closeViewer = () => { closeDefine(); closeWithDefine(); };
+
+// ── Progress on each file ──
+// Time left comes from the words still ahead when the text is on this device, otherwise from the page count.
+function timeLeft(type, at, pages) {
+  if (at.page >= at.total) return 'Finished';
+  const words = (pages || []).slice(at.page).join(' ').split(/\s+/).filter(Boolean).length;
+  const each = { pdf: 2, pptx: 1 }[type];
+  const minutes = words ? Math.max(1, Math.round(words / 220)) : each ? (at.total - at.page) * each : 0;
+  if (!minutes) return '';
+  return minutes < 60 ? `about ${minutes} min left` : `about ${Math.round(minutes / 60)} hr left`;
+}
+let progress = null;
+async function drawProgress() {
+  if (curPage !== 'files' || !uid()) return;
+  progress ||= dbGet(`users/${uid()}/progress`).catch(() => { progress = null; });
+  const all = (await progress) || {};
+  for (const card of document.querySelectorAll('#files-grid .file-card')) {
+    const id = /openFileById\('([^']+)'\)/.exec(card.getAttribute('onclick') || '')?.[1];
+    const at = all[id], file = allFiles.find(f => f.id === id);
+    if (!file || !at || !(at.total > 1)) continue;
+    const left = timeLeft(file.type, at, await local()?.get('text/' + id));
+    if (!card.isConnected || card.querySelector('.file-progress')) continue;
+    const percent = Math.min(100, Math.round(at.page / at.total * 100));
+    const bar = el('i'); bar.style.width = percent + '%';
+    card.querySelector('.file-card-info').append(el('div', { class: 'file-progress' },
+      el('div', { class: 'cont-bar' }, bar), el('span', {}, percent + '%' + (left ? ' · ' + left : ''))));
+  }
+}
+const basicFiles = renderFiles;
+renderFiles = () => { basicFiles(); drawProgress().catch(() => {}); };
+const closeWithProgress = closeViewer;
+closeViewer = () => { closeWithProgress(); progress = null; if (curPage === 'files') setTimeout(renderFiles, 600); };
+
+window.FolioExtras = { add, goal, streakOf, matches, timeLeft, wordOf, GOAL };
 })();

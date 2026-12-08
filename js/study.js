@@ -251,5 +251,11 @@ function refresh() {
 }
 const basicDash = renderDash;
 renderDash = () => { basicDash(); refresh(); };
-window.FolioStudy = { openAt, schedule, gapCard, ankiText };
+// One card into the document's own deck, creating the deck the first time.
+async function addCard(file, front, back) {
+  const { decks: mine } = await api('/api/decks');
+  const deck = mine.find(d => d.documentId === file.id) || await api('/api/decks', { name: file.name.slice(0, 80), documentId: file.id });
+  return (await api(`/api/decks/${deck.id}/cards`, { cards: [{ front, back }] })).added;
+}
+window.FolioStudy = { openAt, schedule, gapCard, ankiText, addCard };
 })();
