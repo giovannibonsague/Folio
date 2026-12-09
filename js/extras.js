@@ -20,11 +20,11 @@ function streakOf(days, now = new Date()) {
   return count;
 }
 let queue = Promise.resolve();
-function add() {
+function add(amount = 1) {
   const user = uid();
   if (!user) return;
   const path = `users/${user}/profile/study/${dayKey(new Date())}`;
-  queue = queue.then(async () => dbSet(path, ((await dbGet(path)) || 0) + 1)).catch(() => {});
+  queue = queue.then(async () => dbSet(path, ((await dbGet(path)) || 0) + amount)).catch(() => {});
   return queue;
 }
 const goal = async () => (await dbGet(`users/${uid()}/profile/goal`)) || GOAL;

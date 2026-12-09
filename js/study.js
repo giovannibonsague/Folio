@@ -257,5 +257,5 @@ async function addCard(file, front, back) {
   const deck = mine.find(d => d.documentId === file.id) || await api('/api/decks', { name: file.name.slice(0, 80), documentId: file.id });
   return (await api(`/api/decks/${deck.id}/cards`, { cards: [{ front, back }] })).added;
 }
-window.FolioStudy = { openAt, schedule, gapCard, ankiText, addCard };
+window.FolioStudy = { openAt, schedule, gapCard, ankiText, addCard, api };
 })();
