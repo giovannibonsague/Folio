@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Copies a paid plan's storage allowance into the Firebase database, where the
 // security rules enforce it. Needs a service account secret; without one it does nothing.
 const b64 = data => btoa(typeof data === 'string' ? data : String.fromCharCode(...new Uint8Array(data)))

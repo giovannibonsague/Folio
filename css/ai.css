@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 .ai-btn{background:var(--accent3);border:1px solid var(--accent);color:var(--accent);border-radius:8px;padding:6px 11px;font:600 12.5px var(--sans);cursor:pointer;white-space:nowrap;flex-shrink:0}
 #ai-panel{position:fixed;top:0;right:0;bottom:0;width:min(380px,100vw);display:none;flex-direction:column;gap:12px;padding:16px;overflow-y:auto;background:var(--bg2);border-left:1px solid var(--border2);box-shadow:var(--shadow-lg);z-index:1100;color:var(--text);font-size:13.5px;line-height:1.6}
 #ai-panel.open{display:flex}

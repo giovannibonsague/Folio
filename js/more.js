@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Focus timer, exam countdown and citations.
 (() => {
 const $ = id => document.getElementById(id);

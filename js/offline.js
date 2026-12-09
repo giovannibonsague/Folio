@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Offline reading and installing: keeps a copy of the file list and recently opened documents on this device.
 (() => {
 const DB = 'folio-offline', KEPT = 12, LARGEST = 80e6;

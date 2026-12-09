@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Continue reading, the Highlights page and spaced-repetition review.
 (() => {
 const $ = id => document.getElementById(id);

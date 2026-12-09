@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 /* Undo, redo, mode switch and line reader */
 .vhistory{display:flex;gap:2px;flex-shrink:0}
 .vhistory .icon-btn:disabled{opacity:.35;cursor:default}

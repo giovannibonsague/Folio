@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 import { ApiError } from './util.js';
 
 export const MAX_CONTEXT = 12000;

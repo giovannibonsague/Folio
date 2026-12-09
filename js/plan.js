@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Plan limits and the upload path that keeps storage accounting honest.
 (() => {
 const MB = 1024 * 1024;

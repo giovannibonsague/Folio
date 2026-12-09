@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Markup shared by every app page: sidebar, viewer and dialogs.
 (()=>{
 const main=document.getElementById('main');

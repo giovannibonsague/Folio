@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Pure helpers: chunking, keyword retrieval and safe Markdown rendering.
 const AIText = (() => {
   const STOP = new Set('a an and are as at be by does for from how in is it of on or that the this to was what when where which who why with'.split(' '));

@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Settings page: study goal, current plan, billing and deleting the account.
 (() => {
 const card = document.createElement('div');
