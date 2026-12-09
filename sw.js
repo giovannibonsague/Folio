@@ -3,7 +3,7 @@ const CACHE = 'folio-v2';
 const PAGES = ['index', 'files', 'history', 'account', 'ai', 'highlights', 'review', 'login', 'reset', 'pricing', 'privacy', 'terms'].map(p => p + '.html');
 const LOCAL = ['./', ...PAGES, 'manifest.webmanifest', 'icons/icon-192.png',
   ...['styles', 'ai', 'tools', 'pricing'].map(n => `css/${n}.css`),
-  ...['shared', 'firebase', 'app', 'ai-config', 'files', 'extras', 'plan', 'picker', 'reader', 'tools', 'epub', 'offline', 'study', 'ai-text', 'ai', 'account', 'login', 'pricing'].map(n => `js/${n}.js`)];
+  ...['shared', 'firebase', 'app', 'ai-config', 'files', 'extras', 'more', 'plan', 'picker', 'reader', 'tools', 'epub', 'offline', 'study', 'ai-text', 'ai', 'account', 'login', 'pricing'].map(n => `js/${n}.js`)];
 const REMOTE = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
