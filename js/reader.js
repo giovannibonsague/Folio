@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Reader extras for PDFs: highlights that snap to text, and translation drawn over the page.
 (() => {
 const wrapOf = n => document.getElementById('page-wrap-' + n);

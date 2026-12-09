@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 import { purgeFiles } from './files.js';
 // Stripe subscriptions. Prices are chosen by the server; the browser only names a plan.
 import { ApiError } from './util.js';

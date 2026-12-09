@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 export class ApiError extends Error {
   constructor(status, code, message, extra = {}) {
     super(message);

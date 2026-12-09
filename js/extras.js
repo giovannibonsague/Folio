@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Study streak, search inside documents, and reading the text of scanned pages.
 (() => {
 const $ = id => document.getElementById(id);

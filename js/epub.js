@@ -1,3 +1,4 @@
+/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // EPUB books: one chapter at a time, shown as clean text and pictures only.
 // A chapter takes the place of a slide, so reading position, Read aloud and AI Study work unchanged.
 (() => {
