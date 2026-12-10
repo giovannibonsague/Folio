@@ -1,4 +1,4 @@
-/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
+/* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Focus timer, exam countdown and citations.
 (() => {
 const $ = id => document.getElementById(id);
@@ -97,7 +97,7 @@ async function drawExam() {
   let box = $('exam');
   if (!box) { box = el('section', { id: 'exam' }); document.querySelector('#page-dashboard .stat-row').before(box); }
   const edit = el('button', { class: 'btn btn-ghost', onclick: () => editExam(exam) }, exam ? 'Edit' : 'Add exam date');
-  let title = 'Got an exam coming?', lines = ['Pick the date and Folio splits the work by day.'];
+  let title = 'Got an exam coming?', lines = ['Pick the date and Fabliau splits the work by day.'];
   if (exam) {
     title = days > 0 ? `${exam.name}: ${days} day${days === 1 ? '' : 's'} to go` : days === 0 ? `${exam.name} is today. Good luck.` : `${exam.name} has passed`;
     lines = [];

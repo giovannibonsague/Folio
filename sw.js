@@ -1,4 +1,4 @@
-/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
+/* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Keeps the app itself available without a connection. Your documents are handled by js/offline.js.
 const CACHE = 'folio-v2';
 const PAGES = ['index', 'files', 'history', 'account', 'ai', 'highlights', 'review', 'login', 'reset', 'pricing', 'privacy', 'terms'].map(p => p + '.html');

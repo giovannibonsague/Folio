@@ -1,4 +1,4 @@
-/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
+/* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 import { ApiError } from './util.js';
 
 const MB = 1024 * 1024;
@@ -40,7 +40,7 @@ export async function putFile(env, account, id, request) {
   ).bind(userId, id, declared, now, limit, totalCap(env)).run();
   if (!claim.meta.changes) {
     const others = (await env.DB.prepare('SELECT COALESCE(SUM(bytes), 0) AS n FROM objects WHERE user_id = ? AND id != ?').bind(userId, id).first()).n;
-    if (others + declared <= limit) throw new ApiError(507, 'server_full', 'Uploads are paused because Folio storage is full.');
+    if (others + declared <= limit) throw new ApiError(507, 'server_full', 'Uploads are paused because Fabliau storage is full.');
     throw new ApiError(413, 'storage_full', 'Not enough storage left on your plan.', { limit, used: await used(env.DB, userId) });
   }
   try {

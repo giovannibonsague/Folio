@@ -1,4 +1,4 @@
-/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
+/* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // AI Study: sidebar page, side panel, quiz window and cloud flashcard decks.
 // Loaded after app.js and shares its globals (activeFileId, pdfDoc, pptxTexts, ...).
 (() => {

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. -->
+<!-- © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Folio — Sign In</title>
+<title>Fabliau — Sign In</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0d0d10">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -15,7 +15,7 @@
 <body>
 <!-- BOOT: shown until Firebase reports whether someone is signed in -->
 <div id="boot-screen" role="status" aria-live="polite">
-  <div class="auth-logo">Folio</div>
+  <div class="auth-logo">Fabliau</div>
   <div class="spinner" id="boot-spinner" style="width:32px;height:32px"></div>
   <p id="boot-msg">Checking your sign-in…</p>
   <button class="btn btn-ghost" id="boot-retry" style="display:none" onclick="location.reload()">Try again</button>
@@ -42,7 +42,7 @@ window._bootTimer=setTimeout(()=>{
     </ul>
   </div>
   <div class="auth-box">
-    <div class="auth-logo">Folio</div>
+    <div class="auth-logo">Fabliau</div>
     <div class="auth-sub">Your personal document studio</div>
     <div class="auth-tabs">
       <div class="auth-tab active" onclick="authTab('login')">Sign In</div>
@@ -76,6 +76,6 @@ window._bootTimer=setTimeout(()=>{
 </div>
 
 <script type="module" src="js/login.js"></script>
-<div class="login-legal"><a href="terms.html">Terms</a><a href="privacy.html">Privacy policy</a><span>© 2026 Folio. All rights reserved.</span></div>
+<div class="login-legal"><a href="terms.html">Terms</a><a href="privacy.html">Privacy policy</a><span>© 2026 Fabliau. All rights reserved.</span></div>
 </body>
 </html>

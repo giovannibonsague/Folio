@@ -1,4 +1,4 @@
-/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
+/* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
 // ═══ STATE ═══
@@ -118,7 +118,7 @@ function selectJob(j){
 }
 async function finishOnboard(){
   document.getElementById('onboard-overlay').classList.remove('open');
-  toast('Welcome to Folio!');
+  toast('Welcome to Fabliau!');
   if(curPage==='dashboard')startTour();
 }
 
@@ -1883,7 +1883,7 @@ async function handleFolderExplorer(e){
   document.getElementById('fi-prog-fill').style.width='0%';
   document.getElementById('fi-err-list').innerHTML='';
 
-  // Create the Folio folder in Firebase
+  // Create the Fabliau folder in Firebase
   const fid=await dbPush(`users/${uid()}/folders`,{
     name:folderName,
     color:folderColor||'#5599e0',

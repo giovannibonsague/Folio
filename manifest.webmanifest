@@ -1,6 +1,6 @@
 {
-  "name": "Folio — Document Studio",
-  "short_name": "Folio",
+  "name": "Fabliau — Document Studio",
+  "short_name": "Fabliau",
   "description": "Read, highlight and study PDFs, slides and books.",
   "start_url": "index.html",
   "scope": "./",
