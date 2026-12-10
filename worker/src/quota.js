@@ -36,8 +36,12 @@ export async function getAccount(db, userId, now = Date.now()) {
     .bind(userId, period.start).first();
   return { userId, tier, plan: TIERS[tier], period, used: usage?.requests_used ?? 0 };
 }
+// What the app shows: a percentage, not a count. One credit is the unit behind it.
+export const percentOf = (credits, limit) => Math.min(100, Math.round(credits / limit * 1000) / 10);
 export const usageView = acct => ({
   tier: acct.tier, used: acct.used, limit: acct.plan.limit, resetsAt: acct.period.end,
+  remaining: Math.max(acct.plan.limit - acct.used, 0),
+  percent: percentOf(acct.used, acct.plan.limit), percentLeft: percentOf(Math.max(acct.plan.limit - acct.used, 0), acct.plan.limit),
   chat: acct.plan.chat, upgrade: upgradeFor(acct.tier),
 });
 
@@ -57,22 +61,22 @@ export async function globalLimit(db, env, now = Date.now()) {
     throw new ApiError(429, 'service_busy', 'AI Study has reached its daily limit. Try again tomorrow.');
 }
 
-// Atomically takes one credit, so parallel requests cannot overshoot the cap.
-export async function reserve(db, acct) {
+// Atomically takes credits, so parallel requests cannot overshoot the cap.
+export async function reserve(db, acct, amount = 1) {
   await db.prepare('INSERT OR IGNORE INTO user_ai_usage (user_id, billing_period_start) VALUES (?, ?)')
     .bind(acct.userId, acct.period.start).run();
   const row = await db.prepare(
-    'UPDATE user_ai_usage SET requests_used = requests_used + 1 WHERE user_id = ? AND billing_period_start = ? AND requests_used < ? RETURNING requests_used'
-  ).bind(acct.userId, acct.period.start, acct.plan.limit).first();
+    'UPDATE user_ai_usage SET requests_used = requests_used + ? WHERE user_id = ? AND billing_period_start = ? AND requests_used + ? <= ? RETURNING requests_used'
+  ).bind(amount, acct.userId, acct.period.start, amount, acct.plan.limit).first();
   if (!row) {
     const up = upgradeFor(acct.tier);
     throw new ApiError(up ? 402 : 429, 'quota_exceeded',
-      `You've used all ${acct.plan.limit} AI credits for this month.`, { usage: { ...usageView(acct), used: acct.plan.limit }, upgrade: up });
+      'You have used all of your AI for this month (100%).', { usage: { ...usageView(acct), used: acct.plan.limit }, upgrade: up });
   }
   acct.used = row.requests_used;
 }
-export async function refund(db, acct) {
-  await db.prepare('UPDATE user_ai_usage SET requests_used = MAX(requests_used - 1, 0) WHERE user_id = ? AND billing_period_start = ?')
-    .bind(acct.userId, acct.period.start).run();
-  acct.used = Math.max(acct.used - 1, 0);
+export async function refund(db, acct, amount = 1) {
+  await db.prepare('UPDATE user_ai_usage SET requests_used = MAX(requests_used - ?, 0) WHERE user_id = ? AND billing_period_start = ?')
+    .bind(amount, acct.userId, acct.period.start).run();
+  acct.used = Math.max(acct.used - amount, 0);
 }

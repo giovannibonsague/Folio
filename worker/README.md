@@ -29,8 +29,8 @@ Paying customers are upgraded automatically by the Stripe webhook (below).
 
 ## Checkout (Stripe)
 1. Update the database tables: `npx wrangler d1 execute folio-ai --remote --file=schema.sql`
-2. In Stripe (start in test mode) create products Pro ($4 monthly, $24 yearly) and Ultra ($9 monthly,
-   $60 yearly). Put the four `price_...` IDs in `wrangler.toml`.
+2. In Stripe (start in test mode) create products Pro ($4 monthly, $25 yearly) and Ultra ($9 monthly,
+   $70 yearly). Put the four `price_...` IDs in `wrangler.toml`.
 3. Turn on the customer portal (Settings > Billing > Customer portal) and allow switching between these prices.
 4. Add a webhook endpoint `https://YOUR-WORKER/api/billing/webhook` for `checkout.session.completed`,
    `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`.

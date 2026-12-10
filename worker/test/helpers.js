@@ -43,7 +43,8 @@ export async function setup(overrides = {}) {
     const body = JSON.parse(init.body); model.calls.push(body);
     if (model.reply === 'fail') return new Response('no', { status: 500 });
     const name = body.response_format?.json_schema.name;
-    const content = model.reply ?? (name === 'flashcards' ? JSON.stringify({ cards: [1, 2, 3].map(i => ({ front: 'Q' + i, back: 'A' + i })) })
+    const wantN = /Write (\d+) flashcards/.exec(body.messages[0].content)?.[1];
+    const content = (model.unique && name === 'flashcards' ? JSON.stringify({ cards: Array.from({ length: +wantN }, () => ({ front: 'U' + (model.n = (model.n || 0) + 1), back: 'A' })) }) : null) ?? model.reply ?? (name === 'flashcards' ? JSON.stringify({ cards: [1, 2, 3].map(i => ({ front: 'Q' + i, back: 'A' + i })) })
       : name === 'quiz' ? JSON.stringify({ questions: [0, 1, 2, 3, 0].map((c, i) => ({ question: 'Q' + i, options: ['a', 'b', 'c', 'd'], correctIndex: c, explanation: 'e' })) })
       : body.messages[1].content.includes('Question:') ? 'It is so [Page 2] [Page 99].' : '## TL;DR\nOne. Two.\n## Key concepts\n- **Thing**\n## Definitions and formulas\n- E = mc^2');
     return Response.json({ choices: [{ message: { content } }] });

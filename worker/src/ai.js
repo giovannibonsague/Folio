@@ -35,7 +35,7 @@ export function buildRequest(input) {
 }
 
 export function parseResult(action, content, input) {
-  const bad = () => new ApiError(502, 'bad_ai_output', 'The AI returned an unusable answer. Your credit was not used.');
+  const bad = () => new ApiError(502, 'bad_ai_output', 'The AI returned an unusable answer. You were not charged.');
   if (typeof content !== 'string' || !content.trim()) throw bad();
   if (action === 'summarize_section') return content.trim();
   if (action === 'chat_document') {
@@ -59,7 +59,7 @@ export function parseResult(action, content, input) {
 
 export async function callModel(env, input, fetcher = fetch) {
   const req = buildRequest(input);
-  const fail = () => new ApiError(502, 'ai_unavailable', 'The AI service did not respond. Your credit was not used.');
+  const fail = () => new ApiError(502, 'ai_unavailable', 'The AI service did not respond. You were not charged.');
   let res;
   try {
     res = await fetcher('https://api.openai.com/v1/chat/completions', {

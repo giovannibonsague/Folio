@@ -116,3 +116,34 @@ test('billing periods reset monthly and clamp short months', () => {
   assert.equal(new Date(p.start).toISOString().slice(0, 10), '2027-02-28');
   assert.equal(new Date(p.end).toISOString().slice(0, 10), '2027-03-31');
 });
+
+test('flashcards: every 10 cards cost 1 credit, fewer than 10 still cost 1, capped by credits left', async () => {
+  const s = await setup();
+  await s.setTier('alice', 'pro'); s.clearRate(); s.model.unique = true;
+  const text = 'word '.repeat(3000);
+  const used = async () => (await s.call('/api/ai/usage')).body.used;
+  let r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'a', targetCount: 43, contextText: text }));
+  assert.equal(r.status, 200); assert.equal(r.body.result.length, 43); assert.equal(r.body.cost, 5); assert.equal(await used(), 5);
+  r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'b', targetCount: 4, contextText: text + ' b' }));
+  assert.equal(r.body.result.length, 4); assert.equal(r.body.cost, 1); assert.equal(await used(), 6);
+  r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'c', targetCount: 10, contextText: text + ' c' }));
+  assert.equal(r.body.cost, 1); assert.equal(await used(), 7);
+  r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'd', targetCount: 11, contextText: text + ' d' }));
+  assert.equal(r.body.cost, 2); assert.equal(await used(), 9);
+  assert.equal(r.body.usage.percent, 9); assert.equal(r.body.usage.remaining, 91);
+  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=98');
+  r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'e', targetCount: 150, contextText: text + ' e' }));
+  assert.equal(r.body.result.length, 20); assert.equal(r.body.cappedAt, 20); assert.equal(await used(), 100);
+  r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'f', targetCount: 5, contextText: text + ' f' }));
+  assert.equal(r.body.error, 'quota_exceeded');
+  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=0');
+  r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'g', targetCount: 999, contextText: text + ' g' }));
+  assert.equal(r.body.result.length, 200); assert.equal(r.body.cost, 20);
+});
+test('flashcards: short text delivers fewer cards and is charged only for those', async () => {
+  const s = await setup();
+  await s.setTier('alice', 'pro'); s.clearRate(); s.model.unique = true;
+  const r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'a', targetCount: 50, contextText: 'a fact about plants. '.repeat(30) }));
+  assert.equal(r.status, 200); assert.ok(r.body.result.length <= 10); assert.equal(r.body.cost, 1);
+  assert.equal((await s.call('/api/ai/usage')).body.used, 1);
+});
