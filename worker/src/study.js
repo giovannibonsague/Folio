@@ -1,6 +1,12 @@
 /* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 import { ApiError, sha256 } from './util.js';
-import { getAccount, usageView, rateLimit, globalLimit, reserve, refund, upgradeFor } from './quota.js';
+import { getAccount, usageView, percentOf, rateLimit, globalLimit, reserve, refund, upgradeFor } from './quota.js';
+
+// Flashcards: 10 cards (or fewer) cost 1 credit, so 43 cards cost 5. One request makes at most 200.
+export const CARDS_PER_CREDIT = 10;
+export const MAX_CARDS_PER_REQUEST = 200;
+const MIN_CHARS_PER_BATCH = 500;
+const creditsFor = cards => Math.max(1, Math.ceil(cards / CARDS_PER_CREDIT));
 import { assertCanCreate, createDeck, getDeck, addCards } from './decks.js';
 import { callModel, MAX_CONTEXT, PROMPT_VERSION } from './ai.js';
 
@@ -37,9 +43,16 @@ function readInput(body, acct) {
   } else {
     const text = String(contextText || '').trim();
     if (text.length < 40) throw invalid('Not enough text to work with. Pick a longer section.');
-    input.truncated = text.length > MAX_CONTEXT;
-    input.text = text.slice(0, MAX_CONTEXT);
-    if (action === 'generate_flashcards') input.count = Math.min(10, Math.max(3, Math.round(Number(targetCount) || 5)));
+    let room = MAX_CONTEXT;
+    if (action === 'generate_flashcards') {
+      const wanted = Math.min(MAX_CARDS_PER_REQUEST, Math.max(1, Math.round(Number(targetCount) || 5)));
+      // Never more cards than the credits left can pay for.
+      input.requested = wanted;
+      input.count = Math.min(wanted, Math.max(acct.plan.limit - acct.used, 0) * CARDS_PER_CREDIT);
+      room = MAX_CONTEXT * creditsFor(input.count);
+    }
+    input.truncated = text.length > room;
+    input.text = text.slice(0, room);
     if (action === 'generate_quiz') input.count = 5;
   }
   return input;
@@ -64,7 +77,20 @@ export async function study(env, userId, body, fetcher) {
     const row = await db.prepare('SELECT result FROM ai_cache WHERE cache_key = ?').bind(key).first();
     if (row) { result = JSON.parse(row.result); cached = true; }
   }
-  if (!cached) {
+  let cost = 1;
+  if (!cached && wantsDeck) {
+    if (input.count < 1) { await reserve(db, acct); throw new ApiError(429, 'quota_exceeded', 'You have used all of your AI for this month (100%).'); }
+    cost = creditsFor(input.count);
+    await reserve(db, acct, cost);
+    try {
+      result = await makeCards(env, db, input, fetcher);
+    } catch (e) { await refund(db, acct, cost); throw e; }
+    // Fewer cards than asked for (short text): pay only for what was delivered.
+    const fair = creditsFor(result.length);
+    if (fair < cost) { await refund(db, acct, cost - fair); cost = fair; }
+    await db.prepare('INSERT OR REPLACE INTO ai_cache (cache_key, user_id, result, created_at) VALUES (?, ?, ?, ?)')
+      .bind(key, userId, JSON.stringify(result), Date.now()).run();
+  } else if (!cached) {
     await reserve(db, acct);
     try {
       await globalLimit(db, env);
@@ -76,9 +102,36 @@ export async function study(env, userId, body, fetcher) {
 
   const response = { action: input.action, result, cached, truncated: input.truncated, usage: usageView(acct) };
   if (wantsDeck) {
+    response.cost = cached ? 0 : cost;
+    response.costPercent = cached ? 0 : percentOf(cost, acct.plan.limit);
+    if (input.requested > input.count) response.cappedAt = input.count;
+  }
+  if (wantsDeck) {
     // If saving fails here the result is cached, so retrying costs nothing.
     const deck = body.deckId ? await getDeck(db, userId, body.deckId) : await createDeck(db, acct, body.newDeckName, input.documentId);
     response.deck = { ...deck, added: await addCards(db, userId, deck.id, result) };
   }
   return response;
+}
+
+// Splits the text into one piece per 10 cards, asks for the pieces in parallel (a few at a time)
+// and joins the cards without repeats. A batch that fails is skipped; all failing is an error.
+async function makeCards(env, db, input, fetcher) {
+  const want = input.count;
+  const batches = Math.max(1, Math.min(creditsFor(want), Math.floor(input.text.length / MIN_CHARS_PER_BATCH)));
+  const size = Math.ceil(input.text.length / batches);
+  const jobs = Array.from({ length: batches }, (_, i) => {
+    const left = want - i * CARDS_PER_CREDIT;
+    return { ...input, text: input.text.slice(i * size, (i + 1) * size), count: Math.min(CARDS_PER_CREDIT, left) };
+  }).filter(j => j.count > 0 && j.text.trim());
+  const out = [];
+  let firstError = null;
+  for (let i = 0; i < jobs.length; i += 4) {
+    const settled = await Promise.allSettled(jobs.slice(i, i + 4).map(async j => { await globalLimit(db, env); return callModel(env, j, fetcher); }));
+    for (const r of settled) { if (r.status === 'fulfilled') out.push(...r.value); else firstError ??= r.reason; }
+  }
+  const seen = new Set();
+  const cards = out.filter(c => { const k = c.front.toLowerCase().replace(/\s+/g, ' '); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, want);
+  if (!cards.length) throw firstError || new ApiError(502, 'ai_unavailable', 'The AI service did not respond. Your credit was not used.');
+  return cards;
 }

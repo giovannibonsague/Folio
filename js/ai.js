@@ -104,7 +104,7 @@ function build() {
   const panel = h('aside', { id: 'ai-panel', 'aria-label': 'AI Study' },
     h('div', { class: 'ai-head' }, h('strong', {}, icon('spark'), 'AI Study'), h('button', { class: 'ai-x', 'aria-label': 'Close', onclick: close }, icon('close'))),
     h('div', { class: 'ai-meter' }, h('div', { id: 'ai-meter-text' }), h('div', { class: 'ai-bar' }, h('i', { id: 'ai-meter-fill' })),
-      h('a', { id: 'ai-upgrade', href: 'pricing.html' }, 'Upgrade for more credits')),
+      h('a', { id: 'ai-upgrade', href: 'pricing.html' }, 'Upgrade for more AI')),
     h('div', { class: 'ai-tabs' }, ...Object.entries(ACTIONS).map(([k, a]) => h('button', { 'data-a': k, onclick: () => open(k) }, a.label))),
     h('div', { id: 'ai-chatbar' }), h('div', { id: 'ai-form' }), h('div', { id: 'ai-status', role: 'status' }), h('div', { id: 'ai-out' }),
     h('p', { class: 'ai-note' }, 'The text you pick is sent to OpenAI to create the answer. AI can be wrong, so check important facts.'));
@@ -112,13 +112,32 @@ function build() {
   document.body.append(panel, quiz);
 }
 
+// Usage is shown as a percentage of the month's AI. One credit is 1 / limit of it, and 10 flashcards cost one credit.
+const pct = n => String(Math.round(n * 10) / 10);
+const meterText = u => `${pct(u.percent ?? u.used / u.limit * 100)}% of this month's AI used · ${u.tier[0].toUpperCase() + u.tier.slice(1)}`;
+const MAX_CARDS = 200;
+const maxCards = () => usage ? Math.min(MAX_CARDS, Math.max(usage.limit - usage.used, 0) * 10) : MAX_CARDS;
+function syncCardCost() {
+  const input = $('ai-count'), note = $('ai-cost');
+  if (!input || !note || !usage) return;
+  const cap = maxCards();
+  input.max = String(cap);
+  let n = Math.floor(+input.value);
+  if (!(n >= 1)) { note.textContent = cap ? 'Enter how many cards you want.' : "You've used all of this month's AI."; return; }
+  const capped = n > cap;
+  if (capped) { n = cap; input.value = String(n); }
+  const credits = Math.max(1, Math.ceil(n / 10));
+  note.textContent = (capped ? `Most you can make right now: ${cap}. ` : '') +
+    `Costs ${pct(credits / usage.limit * 100)}% of this month's AI. Every 10 cards cost the same, and fewer than 10 still cost that much.`;
+}
 function setUsage(u) {
   usage = u;
   window.folioTier = u.tier;
   updateStorage();
   if (!$('ai-meter-text')) return;
-  $('ai-meter-text').textContent = `${u.used} / ${u.limit} AI credits used · ${u.tier[0].toUpperCase() + u.tier.slice(1)}`;
+  $('ai-meter-text').textContent = meterText(u);
   $('ai-meter-fill').style.width = Math.min(100, u.used / u.limit * 100) + '%';
+  syncCardCost();
   $('ai-upgrade').style.display = u.upgrade ? '' : 'none';
 }
 const status = msg => { $('ai-status').textContent = msg || ''; };
@@ -201,9 +220,9 @@ async function buildForm(mine) {
     const nameField = field('Deck name', name);
     deck.onchange = () => { nameField.style.display = deck.value ? 'none' : ''; };
     form.append(field('Save to', deck), nameField,
-      field('Cards', h('select', { id: 'ai-count' }, ...[3, 5, 8, 10].map(n => option(String(n), String(n))))));
-    const cardCount = form.querySelector('#ai-count');
-    cardCount.value = '5'; cardCount.sync();
+      field('Cards', h('input', { id: 'ai-count', type: 'number', min: '1', max: String(maxCards()), value: '10', inputmode: 'numeric', oninput: syncCardCost })),
+      h('p', { id: 'ai-cost', class: 'ai-note' }));
+    if (!usage) api('/api/ai/usage').then(setUsage).catch(() => {});
     if (API) api('/api/decks').then(({ decks }) => {
       decks.forEach(d => deck.append(option(d.id, `${d.name} (${d.count})`)));
       const own = decks.find(d => d.documentId === activeFileId);
@@ -212,7 +231,7 @@ async function buildForm(mine) {
     }).catch(() => {});
   }
   form.append(h('button', { id: 'ai-run', class: 'btn btn-primary', onclick: run }, ACTIONS[action].run));
-  if (mine === session) $('ai-form').replaceChildren(form);
+  if (mine === session) { $('ai-form').replaceChildren(form); syncCardCost(); }
 }
 
 async function gatherText() {
@@ -235,10 +254,12 @@ async function run() {
   try {
     if (!API) await api('');
     const body = { action: doing, documentId };
-    body.contextText = (await gatherText()).slice(0, MAX + 1);
+    const cards = doing === 'generate_flashcards' ? Math.max(1, Math.min(Math.floor(+$('ai-count').value) || 1, maxCards())) : 0;
+    // Each 10 cards get their own 12,000 characters of material.
+    body.contextText = (await gatherText()).slice(0, MAX * Math.max(1, Math.ceil(cards / 10)) + 1);
     if (body.contextText.length < 40) throw new Error('Not enough readable text there. Try a longer section.');
     if (doing === 'generate_flashcards') {
-      body.targetCount = +$('ai-count').value;
+      body.targetCount = cards;
       if ($('ai-deck').value) body.deckId = $('ai-deck').value;
       else body.newDeckName = $('ai-deck-name').value;
     }
@@ -246,7 +267,7 @@ async function run() {
     status('Thinking…');
     const res = await api('/api/ai/study', { body });
     if (mine !== session) return;
-    status([res.cached ? 'Saved answer, no credit used.' : '', res.truncated ? 'Long selection: only the first part was used.' : ''].join(' ').trim());
+    status([res.cached ? 'Saved answer, nothing charged.' : (res.costPercent ? `Used ${pct(res.costPercent)}% of this month's AI.` : ''), res.cappedAt ? `Made ${res.cappedAt} cards, the most your AI allowed.` : '', res.truncated ? 'Long selection: only the first part was used.' : ''].join(' ').trim());
     if (doing === 'generate_flashcards') showCards(res);
     else if (doing === 'generate_quiz') showQuiz(res.result);
     else showText(res.result, doing, { documentId, fileName });
@@ -604,12 +625,12 @@ function openWhenLoaded(documentId, opts) {
 async function renderAIPage() {
   const root = $('ai-page');
   if (!root || !window._CU) return;
-  const meter = h('div', { class: 'ai-page-card ai-meter' }, 'Checking your AI credits…');
+  const meter = h('div', { class: 'ai-page-card ai-meter' }, 'Checking your AI…');
   api('/api/ai/usage').then(u => {
     setUsage(u);
     const fill = h('i'); fill.style.width = Math.min(100, u.used / u.limit * 100) + '%';
-    meter.replaceChildren(h('div', {}, `${u.used} / ${u.limit} AI credits used · ${u.tier[0].toUpperCase() + u.tier.slice(1)}`),
-      h('div', { class: 'ai-bar' }, fill), ...(u.upgrade ? [h('a', { href: 'pricing.html' }, 'Upgrade for more credits')] : []));
+    meter.replaceChildren(h('div', {}, meterText(u)),
+      h('div', { class: 'ai-bar' }, fill), ...(u.upgrade ? [h('a', { href: 'pricing.html' }, 'Upgrade for more AI')] : []));
   }).catch(e => { meter.textContent = e.message; });
 
   const start = h('button', { id: 'ai-page-pick', class: 'btn btn-primary', onclick: async () => {
