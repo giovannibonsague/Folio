@@ -1,4 +1,4 @@
-/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
+/* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // A browse-and-choose window for documents and highlights.
 const FolioPicker = (() => {
   function el(tag, props = {}, ...kids) {

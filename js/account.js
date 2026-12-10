@@ -1,4 +1,4 @@
-/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
+/* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Settings page: study goal, current plan, billing and deleting the account.
 (() => {
 const card = document.createElement('div');
@@ -10,7 +10,7 @@ card.innerHTML = `<div class="acct-title">Plan</div>
 const danger = document.createElement('div');
 danger.className = 'acct-card';
 danger.innerHTML = `<div class="acct-title">Delete account</div>
-  <div class="acct-text">Cancels any subscription and permanently deletes your Folio files, notes, highlights and flashcards.</div>
+  <div class="acct-text">Cancels any subscription and permanently deletes your Fabliau files, notes, highlights and flashcards.</div>
   <div class="acct-row"><button class="btn btn-ghost" id="del-start">Delete my account</button></div>
   <form id="del-form" hidden>
     <label class="form-lbl" for="del-pass">Enter your password to confirm. This can't be undone.</label>
@@ -63,7 +63,7 @@ $('del-form').onsubmit = async e => {
     Object.keys(localStorage).filter(k => k.startsWith('folio_') || k.startsWith('fc_')).forEach(k => localStorage.removeItem(k));
     // The same sign-in can belong to another app on this project; only remove it if nothing else uses it.
     if (await dbGet(`users/${id}`)) {
-      alert('Your Folio data is deleted. Your sign-in was kept because it is also used by another app.');
+      alert('Your Fabliau data is deleted. Your sign-in was kept because it is also used by another app.');
       await _FB.signOut(_FB.auth);
     } else await _FB.deleteUser(user);
   } catch (err) { say(err.message || 'Something went wrong. Try again.'); $('del-go').disabled = false; }

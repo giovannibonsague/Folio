@@ -1,4 +1,4 @@
-/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
+/* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Continue reading, the Highlights page and spaced-repetition review.
 (() => {
 const $ = id => document.getElementById(id);
@@ -118,12 +118,12 @@ async function exportNotes() {
   if (!(await FolioPlan.allow('export'))) return;
   const notes = list(await dbGet(`users/${uid()}/notes`));
   const md = v => String(v ?? '').replace(/\s+/g, ' ').replace(/[\\`*_{}\[\]<>()#+!|~-]/g, '\\$&').trim();
-  let out = '# Folio notes and highlights\n';
+  let out = '# Fabliau notes and highlights\n';
   for (const g of marks) {
     out += `\n## ${md(g.file.name)}\n\n` + g.items.map(h => `- ${md(h.text)} (${unitOf(g.file.type)} ${h.page})`).join('\n') + '\n';
   }
   if (notes.length) out += '\n## Notes\n' + notes.map(n => `\n### ${md(n.title || 'Note')}${n.fileName ? ` (${md(n.fileName)})` : ''}\n\n${md(n.body || n.text || '')}\n`).join('');
-  download('Folio notes.md', out, 'text/markdown');
+  download('Fabliau notes.md', out, 'text/markdown');
 }
 function drawMarks() {
   const out = $('hl-list');

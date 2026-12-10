@@ -1,4 +1,4 @@
-/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
+/* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Document contents live in Cloudflare R2, reached through the Worker. Falls back to the old
 // Firebase pieces when the Worker has no bucket yet.
 (() => {

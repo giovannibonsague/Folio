@@ -1,4 +1,4 @@
-/* © 2026 Folio. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
+/* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Viewer tools: undo and redo, highlight erasing, Study/Reading mode and the line reader.
 (() => {
 const $ = id => document.getElementById(id);

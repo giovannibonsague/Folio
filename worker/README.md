@@ -1,4 +1,4 @@
-# Folio AI backend
+# Fabliau AI backend
 
 A Cloudflare Worker with a D1 database. It checks the Firebase sign-in token on every request,
 enforces plan limits, calls OpenAI and stores flashcard decks.
@@ -47,7 +47,7 @@ Create the bucket **before** deploying, uncomment `[[r2_buckets]]` in `wrangler.
 
 Limits are enforced on the server: Free 40 MB, Pro 1 GB, Ultra 5 GB, up to 100 MB per file.
 Until the bucket exists the app keeps using the old Firebase storage. Once it does, each account's
-existing files move to R2 one at a time the next time it opens Folio, and the old copy is deleted only after the upload is confirmed.
+existing files move to R2 one at a time the next time it opens Fabliau, and the old copy is deleted only after the upload is confirmed.
 Endpoints: `GET /api/files`, `PUT|GET|DELETE /api/files/:id` (GET supports `Range`).
 
 ## Storage limits for paid plans
