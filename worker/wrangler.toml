@@ -14,10 +14,10 @@ TOTAL_STORAGE_BYTES = "8000000000"
 # Checkout (see README). Price IDs are not secret; the Stripe keys are, so set those with wrangler.
 SITE_URL = "https://giovannibonsague.github.io/Folio"
 FIREBASE_DB_URL = "https://group-chat-9f06f-default-rtdb.firebaseio.com"
-STRIPE_PRICE_PRO_MONTH = ""
-STRIPE_PRICE_PRO_YEAR = ""
-STRIPE_PRICE_ULTRA_MONTH = ""
-STRIPE_PRICE_ULTRA_YEAR = ""
+STRIPE_PRICE_PRO_MONTH = "price_1Ukxz8RUWs6riiEWQw1kQs8Y"
+STRIPE_PRICE_PRO_YEAR = "price_1Uky1bRUWs6riiEWvHy5FOUc"
+STRIPE_PRICE_ULTRA_MONTH = "price_1Uky2KRUWs6riiEWHJvSCMXK"
+STRIPE_PRICE_ULTRA_YEAR = "price_1Uky2iRUWs6riiEWj58pB4L8"
 
 [[d1_databases]]
 binding = "DB"
