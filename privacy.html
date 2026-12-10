@@ -19,13 +19,13 @@
 <li>Study data: flashcards, review schedule and how many AI actions you have used.</li>
 <li>If you pay: your plan and identifiers for your subscription. Card details go to Stripe and never reach Fabliau.</li></ul>
 <h2>Who processes it</h2>
-<ul><li>Google Firebase handles sign-in and stores your library.</li>
-<li>Cloudflare runs the study server, which stores flashcards, usage counts and saved AI results.</li>
+<ul><li>Cloudflare hosts Fabliau: it runs the sign-in (passwords are stored only as salted hashes), stores your library, notes and documents, flashcards, usage counts and saved AI results, and delivers the site.</li>
+<li>Accounts created before December 2026 were kept by Google Firebase. The first time such an account signs in here, its password is checked with Firebase once and its library is copied to Cloudflare. The old copy stays in Firebase until it is deleted when the move is complete.</li>
 <li>OpenAI receives the parts of a document, your highlights and your questions when you use AI Study, to produce the answer.</li>
 <li>When you translate, your browser's own translator is used if it has one. Otherwise the text is sent to MyMemory.</li>
 <li>When you look up a word, that word is sent to the Free Dictionary API (dictionaryapi.dev).</li>
 <li>Stripe processes payments.</li>
-<li>GitHub Pages, Google Fonts, cdnjs and jsDelivr deliver the site's files and see ordinary request details such as your IP address.</li></ul>
+<li>Google Fonts, cdnjs and jsDelivr deliver some of the site's files and see ordinary request details such as your IP address.</li></ul>
 <h2>Your device</h2>
 <p>Fabliau keeps preferences in your browser, and copies of recently opened documents so you can read offline. Signing out removes those copies.</p>
 <h2>What Fabliau doesn't do</h2>

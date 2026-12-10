@@ -1,8 +1,5 @@
 /* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
-import{initializeApp}from"https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
-import{getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,onAuthStateChanged,updateProfile}from"https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
-const cfg={apiKey:"AIzaSyCIVXdfzyovmWgPTTzCdF4MvNvZEEempU0",authDomain:"group-chat-9f06f.firebaseapp.com",databaseURL:"https://group-chat-9f06f-default-rtdb.firebaseio.com",projectId:"group-chat-9f06f",storageBucket:"group-chat-9f06f.firebasestorage.app",messagingSenderId:"448025794493",appId:"1:448025794493:web:9a44237d247a63675724d4"};
-const auth=getAuth(initializeApp(cfg));
+import{auth,onAuthStateChanged,signInWithEmailAndPassword,signUp}from'./cloud.js';
 let signingUp=false;
 function enterApp(){
   let next='';try{next=sessionStorage.getItem('folio_next')||'';sessionStorage.removeItem('folio_next')}catch(e){}
@@ -62,7 +59,7 @@ async function doLogin(){
     document.getElementById('login-attempts-warning').style.display='none';
   }catch(ex){
     const result=recordLoginAttempt(false);
-    errEl.textContent=ex.message.replace(/Firebase: |(\(auth.*\))/g,'').trim();errEl.style.display='block';
+    errEl.textContent=ex.message;errEl.style.display='block';
     // Show attempt counter warning
     const warn=document.getElementById('login-attempts-warning');
     if(result&&!result.locked){
@@ -78,12 +75,11 @@ async function doSignup(){
   const err=document.getElementById('s-err');err.style.display='none';
   try{
     signingUp=true;
-    const c=await createUserWithEmailAndPassword(auth,e,p);
-    await updateProfile(c.user,{displayName:n});
+    await signUp(e,p,n);
     // Flag for onboarding
     sessionStorage.setItem('folio_new_user','1');
     enterApp(); // the dashboard then shows onboarding
   }
-  catch(ex){signingUp=false;if(auth.currentUser){enterApp();return}err.textContent=ex.message.replace(/Firebase: |(\(auth.*\))/g,'').trim();err.style.display='block'}
+  catch(ex){signingUp=false;if(auth.currentUser){enterApp();return}err.textContent=ex.message;err.style.display='block'}
 }
 Object.assign(window,{authTab,doLogin,doSignup});

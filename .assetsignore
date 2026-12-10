@@ -1,0 +1,11 @@
+# Not part of the website (see worker/wrangler.toml)
+.git
+.github
+.wrangler
+worker
+rules
+node_modules
+*.md
+.assetsignore
+.gitignore
+firebase-rules-to-paste.json
