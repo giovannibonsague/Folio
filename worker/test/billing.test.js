@@ -17,7 +17,6 @@ async function billingSetup(extra = {}) {
   const outside = async (url, init = {}) => {
     const u = String(url), method = init.method || 'GET';
     log.push([method, u, init.body]);
-    if (u.includes('securetoken')) throw new Error('keys should already be cached');
     if (u.includes('oauth2')) return Response.json({ access_token: 't' });
     if (u.startsWith('https://db.test')) return Response.json({});
     if (u.endsWith('/customers')) return Response.json({ id: 'cus_1' });
@@ -65,19 +64,15 @@ test('webhook rejects bad or old signatures', async () => {
   assert.equal((await s.event('sub_1', { at: 1000 })).status, 400);
   assert.equal(await s.tier(), 'free');
 });
-test('subscription upgrades, stores the allowance, and downgrades on cancel', async () => {
+test('subscription upgrades and downgrades on cancel', async () => {
   const s = await billingSetup();
   s.subscription('sub_1', 'price_um');
   assert.equal((await s.event('sub_1', { type: 'checkout.session.completed' })).status, 200);
   assert.equal(await s.tier(), 'ultra');
-  const put = s.log.find(l => l[0] === 'PUT');
-  assert.match(put[1], /entitlements\/alice\.json$/);
-  assert.equal(JSON.parse(put[2]).limit, 7158278828);
   assert.equal((await s.api('/api/billing/checkout', { body: { plan: 'pro', interval: 'month' } })).body.url, 'https://pay.test/p');
   s.subs.sub_1.status = 'canceled';
   await s.event('sub_1', { type: 'customer.subscription.deleted' });
   assert.equal(await s.tier(), 'free');
-  assert.ok(s.log.some(l => l[0] === 'DELETE' && l[1].includes('entitlements')));
 });
 test('a stale event for an old subscription does not downgrade', async () => {
   const s = await billingSetup();
@@ -91,7 +86,7 @@ test('deleting an account cancels billing and erases cards, keeping the credit c
   s.subscription('sub_1', 'price_pm');
   await s.event('sub_1');
   s.env.DB.sql.exec("INSERT INTO decks VALUES ('d','alice','n',NULL,1)");
-  assert.equal((await s.api('/api/account', { method: 'DELETE' })).status, 200);
+  assert.equal((await s.api('/api/account', { method: 'DELETE', body: { password: 'secret1' } })).status, 200);
   assert.equal(s.subs.sub_1.status, 'canceled');
   assert.equal(s.env.DB.sql.prepare('SELECT COUNT(*) AS n FROM decks').get().n, 0);
   assert.equal(await s.tier(), 'free');
@@ -117,6 +112,6 @@ test('deleting an account cancels every subscription and open checkout', async (
   const s = await billingSetup();
   s.subscription('sub_1', 'price_pm'); await s.event('sub_1');
   s.subscription('sub_2', 'price_um', 'unpaid'); s.openSessions.push('cs_x');
-  assert.equal((await s.api('/api/account', { method: 'DELETE' })).status, 200);
+  assert.equal((await s.api('/api/account', { method: 'DELETE', body: { password: 'secret1' } })).status, 200);
   assert.equal(s.subs.sub_1.status, 'canceled'); assert.equal(s.subs.sub_2.status, 'canceled'); assert.deepEqual(s.expired, ['cs_x']);
 });

@@ -18,7 +18,8 @@ const used = async (db, userId) => (await db.prepare('SELECT COALESCE(SUM(bytes)
 export async function listFiles(env, account) {
   bucket(env);
   const rows = (await env.DB.prepare('SELECT id, bytes FROM objects WHERE user_id = ?').bind(account.userId).all()).results;
-  const mine = rows.reduce((s, r) => s + r.bytes, 0), limit = STORAGE_BYTES[account.tier];
+  const notes = (await env.DB.prepare("SELECT COALESCE(SUM(length(value)), 0) AS n FROM data WHERE user_id = ? AND substr(path, 1, 7) != 'chunks/'").bind(account.userId).first()).n;
+  const mine = rows.reduce((s, r) => s + r.bytes, 0) + notes, limit = STORAGE_BYTES[account.tier];
   const all = (await env.DB.prepare('SELECT COALESCE(SUM(bytes), 0) AS n FROM objects').first()).n;
   return { files: rows, used: mine, limit, room: Math.max(0, Math.min(limit - mine, totalCap(env) - all)) };
 }
@@ -34,7 +35,8 @@ export async function putFile(env, account, id, request) {
   // One statement both checks the allowances and claims the space, so parallel uploads can't overshoot it.
   const claim = await env.DB.prepare(
     `INSERT INTO objects (user_id, id, bytes, created_at)
-     SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COALESCE(SUM(bytes), 0) FROM objects WHERE user_id = ?1 AND id != ?2) + ?3 <= ?5
+     SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COALESCE(SUM(bytes), 0) FROM objects WHERE user_id = ?1 AND id != ?2)
+       + (SELECT COALESCE(SUM(length(value)), 0) FROM data WHERE user_id = ?1 AND substr(path, 1, 7) != 'chunks/') + ?3 <= ?5
        AND (SELECT COALESCE(SUM(bytes), 0) FROM objects WHERE NOT (user_id = ?1 AND id = ?2)) + ?3 <= ?6
      ON CONFLICT(user_id, id) DO UPDATE SET bytes = excluded.bytes, created_at = excluded.created_at`
   ).bind(userId, id, declared, now, limit, totalCap(env)).run();

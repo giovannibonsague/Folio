@@ -57,8 +57,10 @@ test('deleting the account removes stored files', async () => {
   const { call, env } = await setup();
   await call('/api/files/one', { raw: bytes(10) });
   await call('/api/files/one', { user: 'bob', raw: bytes(10) });
-  assert.equal((await call('/api/account', { method: 'DELETE' })).status, 200);
+  assert.equal((await call('/api/account', { method: 'DELETE', body: { password: 'wrong' } })).status, 403);
+  assert.equal((await call('/api/account', { method: 'DELETE', body: { password: 'secret1' } })).status, 200);
   assert.deepEqual([...env.FILES.map.keys()], ['bob/one']);
+  assert.equal(env.DB.sql.prepare("SELECT COUNT(*) AS n FROM accounts WHERE user_id = 'alice'").get().n, 0);
 });
 
 test('total storage across all users is capped', async () => {

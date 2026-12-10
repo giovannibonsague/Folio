@@ -7,11 +7,10 @@ const TEXT = 'Mitochondria produce ATP through cellular respiration in eukaryoti
 const ask = (action, extra = {}) => ({ body: { action, documentId: 'doc1', contextText: TEXT, ...extra } });
 const CHUNKS = [{ page: 2, text: TEXT }];
 
-test('rejects missing, forged, expired and wrong-project tokens', async () => {
+test('rejects missing, forged and expired sessions', async () => {
   const s = await setup();
   const good = await s.token('alice');
-  for (const auth of ['', 'Bearer nonsense', `Bearer ${good.slice(0, -6)}AAAAAA`,
-    `Bearer ${await s.token('alice', { exp: 1 })}`, `Bearer ${await s.token('alice', { aud: 'other' })}`])
+  for (const auth of ['', 'Bearer nonsense', `Bearer ${good.slice(0, -6)}AAAAAA`, `Bearer ${await s.token('alice', { expired: true })}`])
     assert.equal((await s.call('/api/ai/usage', { auth })).status, 401);
   assert.equal((await s.call('/api/ai/usage')).status, 200);
 });

@@ -1,22 +1,27 @@
 /* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 import { ApiError } from './util.js';
-import { verifyUser } from './auth.js';
+import { verifyUser, signup, login, me, logout, setProfile, confirmPassword, requestReset, confirmReset } from './accounts.js';
+import { handleData } from './data.js';
+import { importStep } from './legacy.js';
 import { getAccount, usageView, rateLimit } from './quota.js';
 import { listDecks, createDeck, listCards, addCards, deleteDeck } from './decks.js';
 import { study } from './study.js';
 import { checkout, portal, webhook, deleteAccount } from './billing.js';
-import { syncEntitlement } from './entitle.js';
 import { listFiles, putFile, getFile, deleteFile } from './files.js';
 
 const MAX_BODY = 200_000;
+const MAX_DATA_BODY = 2_000_000; // a drawing page or pasted image in notes
 
-async function readJson(request) {
+async function readJson(request, max = MAX_BODY) {
   const raw = await request.text();
-  if (raw.length > MAX_BODY) throw new ApiError(413, 'too_large', 'That request is too large.');
+  if (raw.length > max) throw new ApiError(413, 'too_large', 'That request is too large.');
   try { return JSON.parse(raw); } catch { throw new ApiError(400, 'invalid_request', 'Invalid request.'); }
 }
 
 export async function handle(request, env, fetcher = (...a) => fetch(...a)) {
+  const url = new URL(request.url);
+  // The website itself is served from the same Worker; everything outside /api/ is a static file.
+  if (!url.pathname.startsWith('/api/') && env.ASSETS) return env.ASSETS.fetch(request);
   const origin = request.headers.get('origin') || '';
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim());
   const cors = allowed.includes(origin) ? {
@@ -30,21 +35,35 @@ export async function handle(request, env, fetcher = (...a) => fetch(...a)) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
   try {
-    const path = new URL(request.url).pathname;
-    // Stripe signs its calls itself; everything else needs a signed-in user.
-    if (path === '/api/billing/webhook' && request.method === 'POST') return reply(200, await webhook(env, request, fetcher));
-    const userId = await verifyUser(request, env, fetcher);
-    const method = request.method, db = env.DB;
+    const path = url.pathname, method = request.method, db = env.DB;
+    // Stripe signs its calls itself; signing in and resets need no session; everything else does.
+    if (method === 'POST') {
+      if (path === '/api/billing/webhook') return reply(200, await webhook(env, request, fetcher));
+      if (path === '/api/auth/signup') return reply(200, await signup(env, request, await readJson(request), fetcher));
+      if (path === '/api/auth/login') return reply(200, await login(env, request, await readJson(request), fetcher));
+      if (path === '/api/auth/reset') return reply(200, await requestReset(env, request, await readJson(request), fetcher));
+      if (path === '/api/auth/reset/confirm') return reply(200, await confirmReset(env, await readJson(request)));
+      if (path === '/api/auth/logout') return reply(200, await logout(env, request));
+    }
+    const userId = await verifyUser(request, env);
+    if (path === '/api/auth/me' && method === 'GET') return reply(200, await me(env, userId));
+    if (path === '/api/auth/profile' && method === 'POST') return reply(200, await setProfile(env, userId, await readJson(request)));
+    if (path === '/api/auth/verify' && method === 'POST') return reply(200, await confirmPassword(env, userId, (await readJson(request)).password));
+    if (path === '/api/import' && method === 'POST') return reply(200, await importStep(env, userId, fetcher));
+    if (path === '/api/db' && method === 'POST') {
+      const body = await readJson(request, MAX_DATA_BODY);
+      return reply(200, await handleData(db, body.op === 'get' ? { userId } : await getAccount(db, userId), body));
+    }
     if (path === '/api/ai/study' && method === 'POST') return reply(200, await study(env, userId, await readJson(request), fetcher));
     if (path === '/api/ai/usage' && method === 'GET') {
-      const account = await getAccount(db, userId);
-      // Plans changed by hand or lapsed since the last visit reach the storage rules here.
-      await syncEntitlement(env, userId, account.tier, fetcher).catch(e => console.error(e));
-      return reply(200, usageView(account));
+      return reply(200, usageView(await getAccount(db, userId)));
     }
     if (path === '/api/billing/checkout' && method === 'POST') return reply(200, await checkout(env, userId, await readJson(request), fetcher));
     if (path === '/api/billing/portal' && method === 'POST') return reply(200, await portal(env, userId, fetcher));
-    if (path === '/api/account' && method === 'DELETE') return reply(200, await deleteAccount(env, userId, fetcher));
+    if (path === '/api/account' && method === 'DELETE') {
+      await confirmPassword(env, userId, (await readJson(request)).password);
+      return reply(200, await deleteAccount(env, userId, fetcher));
+    }
     if (path === '/api/decks' && method === 'GET') return reply(200, { decks: await listDecks(db, userId) });
     if (path === '/api/decks' && method === 'POST') {
       const body = await readJson(request);

@@ -3,7 +3,7 @@ import { purgeFiles } from './files.js';
 // Stripe subscriptions. Prices are chosen by the server; the browser only names a plan.
 import { ApiError } from './util.js';
 import { getAccount } from './quota.js';
-import { syncEntitlement } from './entitle.js';
+import { removeAccount } from './accounts.js';
 
 const GRACE = 3 * 86400000;
 const LIVE = ['active', 'trialing', 'past_due'];
@@ -108,7 +108,6 @@ export async function applySubscription(env, subscriptionId, fetcher, now = Date
   }
   await env.DB.prepare('INSERT INTO billing (user_id, customer_id, subscription_id) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET customer_id = excluded.customer_id, subscription_id = excluded.subscription_id')
     .bind(userId, String(sub.customer), ENDED.includes(sub.status) ? null : sub.id).run();
-  await syncEntitlement(env, userId, tier || 'free', fetcher);
 }
 
 export async function webhook(env, request, fetcher) {
@@ -132,12 +131,12 @@ export async function deleteAccount(env, userId, fetcher) {
     const subs = await stripe(env, fetcher, `subscriptions?customer=${encodeURIComponent(mine.customer_id)}&status=all&limit=100`);
     for (const x of subs?.data || []) if (!ENDED.includes(x.status)) await stripe(env, fetcher, `subscriptions/${encodeURIComponent(x.id)}`, null, 'DELETE');
   } else if (mine?.subscription_id) await stripe(env, fetcher, `subscriptions/${encodeURIComponent(mine.subscription_id)}`, null, 'DELETE');
-  await syncEntitlement(env, userId, 'free', fetcher);
   await purgeFiles(env, userId);
   // The month's credit count stays, so deleting data can't be used to refill free credits.
   await env.DB.batch([
     ...['cards', 'decks', 'ai_cache', 'billing'].map(table => env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId)),
     env.DB.prepare("UPDATE users SET tier = 'free', tier_expires_at = NULL WHERE user_id = ?").bind(userId),
   ]);
+  await removeAccount(env, userId);
   return { ok: true };
 }
