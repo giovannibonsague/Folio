@@ -4,29 +4,44 @@
 <head>
 <script>/* Fabliau moved to fabliau.app */if(location.hostname.endsWith('github.io'))location.replace('https://fabliau.app'+location.pathname.replace(/^\/Folio/i,'')+location.search+location.hash);</script>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Fabliau — Reset Password</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fabliau — Reset password</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d0d10">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Source+Sans+3:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body>
-<div id="auth-overlay">
-  <div class="auth-box">
-    <div class="auth-logo">Fabliau</div>
-    <div class="auth-sub">Reset your password</div>
-    <form id="reset-form">
-      <div class="form-group"><label class="form-lbl" for="reset-email">Email</label><input class="form-input" type="email" id="reset-email" placeholder="you@example.com" autocomplete="email" required></div>
-      <button class="btn btn-primary" id="reset-btn" style="width:100%;justify-content:center;margin-top:16px">Send reset link</button>
-      <p id="reset-msg" role="status" style="font-size:13px;margin-top:14px;line-height:1.6"></p>
-    </form>
-    <form id="newpw-form" hidden>
-      <div class="form-group"><label class="form-lbl" for="newpw">New password</label><input class="form-input" type="password" id="newpw" minlength="6" autocomplete="new-password" required></div>
-      <button class="btn btn-primary" id="newpw-btn" style="width:100%;justify-content:center;margin-top:16px">Save new password</button>
-      <p id="newpw-msg" role="status" style="font-size:13px;margin-top:14px;line-height:1.6"></p>
-    </form>
-    <div style="text-align:center;margin-top:12px"><a href="login.html" style="color:var(--text3);font-size:12.5px">Back to sign in</a></div>
-  </div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 26 26" fill="none"><rect x="2" y="2" width="22" height="22" rx="6" fill="rgba(200,169,110,.12)" stroke="rgba(200,169,110,.45)" stroke-width="1.5"/><rect x="6" y="6" width="8" height="11" rx="1.5" stroke="#c8a96e" stroke-width="1.4"/><path d="M6 9h8M6 12h5" stroke="#c8a96e" stroke-width="1.2" stroke-linecap="round"/><rect x="11" y="12" width="9" height="8" rx="1.5" fill="rgba(200,169,110,.18)" stroke="#c8a96e" stroke-width="1.2"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l16 16M9.9 5.8A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.9 3.7M6.3 7.6A16 16 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 3.7-.8M10 10a3 3 0 0 0 4 4"/></symbol>
+</svg>
+
+<div class="auth single" id="auth-overlay">
+  <section class="auth-main">
+    <a class="brand mobile-brand" style="display:inline-flex" href="./"><svg width="26" height="26"><use href="#logo"/></svg>Fabliau</a>
+    <div class="auth-panel">
+      <h1>Reset your password</h1>
+      <p class="sub auth-sub">Enter your email and we will send you a link to choose a new one.</p>
+      <form id="reset-form" style="margin-top:28px">
+        <div class="fld"><label for="reset-email">Email</label><div class="inp"><input type="email" id="reset-email" placeholder="you@example.com" autocomplete="email" required></div></div>
+        <button class="b b-gold" id="reset-btn" style="width:100%;border-radius:10px;height:48px;margin-top:8px">Send reset link</button>
+        <p id="reset-msg" class="auth-msg" role="status"></p>
+      </form>
+      <form id="newpw-form" style="margin-top:28px" hidden>
+        <div class="fld"><label for="newpw">New password</label><div class="inp"><input type="password" id="newpw" minlength="6" placeholder="At least 6 characters" autocomplete="new-password" required></div></div>
+        <button class="b b-gold" id="newpw-btn" style="width:100%;border-radius:10px;height:48px;margin-top:8px">Save new password</button>
+        <p id="newpw-msg" class="auth-msg" role="status"></p>
+      </form>
+      <div class="after"><a href="login.html">Back to sign in</a></div>
+    </div>
+    <div class="auth-legal"><a href="./">Home</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy policy</a></div>
+  </section>
 </div>
 <script type="module" src="js/reset.js"></script>
 </body>

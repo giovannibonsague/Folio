@@ -41,10 +41,21 @@ function getRemainingAttempts(){
 }
 
 function authTab(t){
-  document.querySelectorAll('.auth-tab').forEach((el,i)=>el.classList.toggle('active',(i===0&&t==='login')||(i===1&&t==='signup')));
-  document.getElementById('af-login').classList.toggle('active',t==='login');
-  document.getElementById('af-signup').classList.toggle('active',t==='signup');
+  const login=t==='login';
+  document.querySelectorAll('.auth-tab').forEach((el,i)=>{const on=(i===0)===login;el.classList.toggle('active',on);el.setAttribute('aria-selected',on)});
+  document.getElementById('af-login').classList.toggle('active',login);
+  document.getElementById('af-signup').classList.toggle('active',!login);
+  document.getElementById('auth-title').textContent=login?'Welcome back':'Create your account';
+  document.getElementById('auth-sub').textContent=login?'Sign in to pick up where you left off.':'Start free. Add your first document in a minute.';
+  document.title=login?'Fabliau — Sign in':'Fabliau — Create account';
+  const first=document.getElementById(login?'l-email':'s-name');
+  if(first&&matchMedia('(hover:hover)').matches)first.focus({preventScroll:true});
 }
+document.querySelectorAll('[data-eye]').forEach(b=>b.addEventListener('click',()=>{
+  const i=document.getElementById(b.dataset.eye),show=i.type==='password';
+  i.type=show?'text':'password';b.classList.toggle('on',show);b.setAttribute('aria-label',show?'Hide password':'Show password');
+}));
+if(location.search.includes('signup'))authTab('signup');
 async function doLogin(){
   const chk=checkLoginAllowed();
   if(!chk.allowed){

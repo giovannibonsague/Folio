@@ -1,9 +1,9 @@
 /* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Keeps the app itself available without a connection. Your documents are handled by js/offline.js.
-const CACHE = 'folio-v3';
-const PAGES = ['index', 'files', 'history', 'account', 'ai', 'highlights', 'review', 'login', 'reset', 'pricing', 'privacy', 'terms'].map(p => p + '.html');
+const CACHE = 'folio-v4';
+const PAGES = ['welcome', 'index', 'files', 'history', 'account', 'ai', 'highlights', 'review', 'login', 'reset', 'pricing', 'privacy', 'terms'].map(p => p + '.html');
 const LOCAL = ['./', ...PAGES, 'manifest.webmanifest', 'icons/icon-192.png',
-  ...['styles', 'ai', 'tools', 'pricing'].map(n => `css/${n}.css`),
+  ...['styles', 'site', 'ai', 'tools', 'pricing'].map(n => `css/${n}.css`),
   ...['shared', 'cloud', 'session', 'app', 'ai-config', 'files', 'extras', 'more', 'plan', 'picker', 'reader', 'tools', 'epub', 'offline', 'study', 'ai-text', 'ai', 'account', 'login', 'reset', 'pricing'].map(n => `js/${n}.js`)];
 const REMOTE = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
