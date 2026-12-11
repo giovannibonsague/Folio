@@ -2,6 +2,11 @@ name = "folio-ai"
 main = "src/index.js"
 compatibility_date = "2026-08-01"
 
+# fabliau.app, which is on this Cloudflare account. Deploying sets up the DNS and certificate.
+routes = [
+  { pattern = "fabliau.app", custom_domain = true },
+]
+
 # The website: every file in the repository folder above this one (minus what .assetsignore lists) is served as is.
 # Requests for /api/... go to the code in src/; everything else is a static file.
 [assets]
@@ -10,10 +15,6 @@ binding = "ASSETS"
 run_worker_first = ["/api/*"]
 html_handling = "none" # keep the .html addresses the app uses
 
-# fabliau.app, which is on this Cloudflare account. Deploying sets up the DNS and certificate.
-routes = [
-  { pattern = "fabliau.app", custom_domain = true },
-]
 
 [vars]
 # Comma-separated list of other sites allowed to call this API (the site itself needs no entry)
@@ -48,6 +49,8 @@ database_id = "d17161b4-d53c-4862-ab57-9b881787aa33"
 binding = "FILES"
 bucket_name = "folio-files"
 
-# Password reset emails
-[[send_email]]
-name = "EMAIL"
+# Password reset emails. Turn on after `npx wrangler email sending enable fabliau.app` succeeds:
+# remove the # from the next two lines and deploy again. Until then, reset requests for moved accounts say
+# emails aren't set up yet; accounts not moved yet still get Firebase's reset email.
+# [[send_email]]
+# name = "EMAIL"

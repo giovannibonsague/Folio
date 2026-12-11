@@ -8,10 +8,12 @@ AI study (OpenAI), flashcard decks and Stripe checkout. Firebase is no longer us
 Run inside `worker/` on your PC, in this order:
 
     npx wrangler login
-    npx wrangler r2 bucket create folio-files                       # R2 asks for a payment method once; 10 GB free
-    npx wrangler d1 execute folio-ai --remote --file=schema.sql     # adds the new tables; existing data is kept
-    npx wrangler email sending enable fabliau.app                   # for password reset emails
+    npx wrangler r2 bucket create folio-files                       # done 2026-12-10
+    npx wrangler d1 execute folio-ai --remote --file=schema.sql     # done 2026-12-10 (safe to re-run)
     npx wrangler deploy                                             # site + API on fabliau.app
+
+Password reset emails: `npx wrangler email sending enable fabliau.app`, then uncomment `[[send_email]]` in
+`wrangler.toml` and deploy again.
 
 Then:
 1. Open https://fabliau.app and sign in with your old account. The first sign-in checks the password against
