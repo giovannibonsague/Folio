@@ -1,17 +1,30 @@
 /* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
-import{initializeApp}from"https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
-import{getAuth,sendPasswordResetEmail}from"https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
-const cfg={apiKey:"AIzaSyCIVXdfzyovmWgPTTzCdF4MvNvZEEempU0",authDomain:"group-chat-9f06f.firebaseapp.com",databaseURL:"https://group-chat-9f06f-default-rtdb.firebaseio.com",projectId:"group-chat-9f06f",storageBucket:"group-chat-9f06f.firebasestorage.app",messagingSenderId:"448025794493",appId:"1:448025794493:web:9a44237d247a63675724d4"};
-const auth=getAuth(initializeApp(cfg));
-document.getElementById('reset-form').addEventListener('submit',async e=>{
+// Asks for a reset link, or, when opened from that link, sets the new password.
+import { requestPasswordReset, confirmPasswordReset } from './cloud.js';
+const $ = id => document.getElementById(id);
+const resetToken = new URLSearchParams(location.search).get('token');
+if (resetToken) {
+  $('reset-form').hidden = true; $('newpw-form').hidden = false;
+  document.querySelector('.auth-sub').textContent = 'Choose a new password';
+  history.replaceState(null, '', location.pathname); // keep the link out of history
+}
+$('reset-form').addEventListener('submit', async e => {
   e.preventDefault();
-  const msg=document.getElementById('reset-msg'),btn=document.getElementById('reset-btn');
-  const done=()=>{msg.style.color='var(--success)';msg.textContent='If that email has an account, a reset link is on its way.'};
-  btn.disabled=true;msg.textContent='';
-  try{await sendPasswordResetEmail(auth,document.getElementById('reset-email').value.trim());done()}
-  catch(ex){
-    if(ex.code==='auth/user-not-found')done();
-    else{msg.style.color='var(--danger)';msg.textContent='Could not send the link. Check the email address and try again.'}
-  }
-  btn.disabled=false;
+  const msg = $('reset-msg'), btn = $('reset-btn');
+  btn.disabled = true; msg.textContent = '';
+  try {
+    await requestPasswordReset($('reset-email').value.trim());
+    msg.style.color = 'var(--success)'; msg.textContent = 'If that email has an account, a reset link is on its way.';
+  } catch (ex) { msg.style.color = 'var(--danger)'; msg.textContent = ex.message || 'Could not send the link. Try again.'; }
+  btn.disabled = false;
+});
+$('newpw-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = $('newpw-msg'), btn = $('newpw-btn');
+  btn.disabled = true; msg.textContent = '';
+  try {
+    await confirmPasswordReset(resetToken, $('newpw').value);
+    msg.style.color = 'var(--success)'; msg.textContent = 'Password changed. Taking you to sign in…';
+    setTimeout(() => location.replace('login.html'), 1500);
+  } catch (ex) { msg.style.color = 'var(--danger)'; msg.textContent = ex.message; btn.disabled = false; }
 });

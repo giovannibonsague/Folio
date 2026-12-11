@@ -2,5 +2,12 @@
   "name": "folio-ai",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test --experimental-sqlite test/*.test.js", "dev": "wrangler dev", "deploy": "wrangler deploy" }
+  "scripts": {
+    "test": "node --test --experimental-sqlite test/*.test.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
 }

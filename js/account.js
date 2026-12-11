@@ -43,29 +43,17 @@ $('plan-manage').onclick = async () => {
 };
 $('del-start').onclick = () => { $('del-form').hidden = false; $('del-start').hidden = true; $('del-pass').focus(); };
 $('del-cancel').onclick = () => { $('del-form').hidden = true; $('del-start').hidden = false; $('del-pass').value = ''; };
-const FOLIO_DATA = ['files', 'chunks', 'folders', 'notes', 'annotations', 'drawings', 'bookmarks', 'history', 'aiChats', 'profile', 'progress', 'srs'];
 $('del-form').onsubmit = async e => {
   e.preventDefault();
   const say = t => { $('del-msg').textContent = t; };
-  const user = _FB.auth.currentUser;
   $('del-go').disabled = true;
   try {
-    say('Checking your password…');
-    try { await _FB.reauthenticateWithCredential(user, _FB.EmailAuthProvider.credential(user.email, $('del-pass').value)); }
-    catch { throw new Error("That password isn't right."); }
-    say('Cancelling your subscription…');
-    await api('/api/account', 'DELETE');
-    say('Deleting your files…');
-    const id = uid();
-    for (const file of Object.keys((await dbGet(`users/${id}/files`)) || {})) await FolioPlan.removeFile(file);
-    for (const part of FOLIO_DATA) await dbDel(`users/${id}/${part}`);
+    say('Deleting your account…');
+    // The server checks the password, cancels any subscription, and erases files, notes and the sign-in.
+    try { await _FB.deleteAccount($('del-pass').value); }
+    catch (err) { throw new Error(err.status === 403 ? "That password isn't right." : err.message); }
     await window.FolioOffline?.clear();
     Object.keys(localStorage).filter(k => k.startsWith('folio_') || k.startsWith('fc_')).forEach(k => localStorage.removeItem(k));
-    // The same sign-in can belong to another app on this project; only remove it if nothing else uses it.
-    if (await dbGet(`users/${id}`)) {
-      alert('Your Fabliau data is deleted. Your sign-in was kept because it is also used by another app.');
-      await _FB.signOut(_FB.auth);
-    } else await _FB.deleteUser(user);
   } catch (err) { say(err.message || 'Something went wrong. Try again.'); $('del-go').disabled = false; }
 };
 $('goal').onchange = async () => {

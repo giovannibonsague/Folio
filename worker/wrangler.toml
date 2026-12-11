@@ -2,18 +2,36 @@ name = "folio-ai"
 main = "src/index.js"
 compatibility_date = "2026-08-01"
 
+# fabliau.app, which is on this Cloudflare account. Deploying sets up the DNS and certificate.
+routes = [
+  { pattern = "fabliau.app", custom_domain = true },
+]
+
+# The website: every file in the repository folder above this one (minus what .assetsignore lists) is served as is.
+# Requests for /api/... go to the code in src/; everything else is a static file.
+[assets]
+directory = ".."
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+html_handling = "none" # keep the .html addresses the app uses
+
+
 [vars]
-FIREBASE_PROJECT_ID = "group-chat-9f06f"
-# Comma-separated list of sites allowed to call this API
-ALLOWED_ORIGINS = "https://giovannibonsague.github.io"
+# Comma-separated list of other sites allowed to call this API (the site itself needs no entry)
+ALLOWED_ORIGINS = "https://fabliau.app"
 MODEL = "gpt-6-luna"
 # Safety net for your bill: total uncached AI calls per day across all users
 DAILY_GLOBAL_LIMIT = "2000"
 # Safety net for your bill: total stored bytes across all users (8 GB)
 TOTAL_STORAGE_BYTES = "8000000000"
 # Checkout (see README). Price IDs are not secret; the Stripe keys are, so set those with wrangler.
-SITE_URL = "https://giovannibonsague.github.io/Folio"
+SITE_URL = "https://fabliau.app"
+# The old Firebase project. Only used to move each old account over on its first sign-in here.
+# The Web API key is public (it was in the old site's code); it is not an admin key.
 FIREBASE_DB_URL = "https://group-chat-9f06f-default-rtdb.firebaseio.com"
+FIREBASE_API_KEY = "AIzaSyCIVXdfzyovmWgPTTzCdF4MvNvZEEempU0"
+# Password reset emails are sent from this address (fabliau.app must be set up for Cloudflare Email Sending)
+EMAIL_FROM = "no-reply@fabliau.app"
 STRIPE_PRICE_PRO_MONTH = "price_1Ukxz8RUWs6riiEWQw1kQs8Y"
 STRIPE_PRICE_PRO_YEAR = "price_1Uky1bRUWs6riiEWvHy5FOUc"
 STRIPE_PRICE_ULTRA_MONTH = "price_1Uky2KRUWs6riiEWHJvSCMXK"
@@ -26,8 +44,13 @@ database_id = "d17161b4-d53c-4862-ab57-9b881787aa33"
 
 # The OpenAI key is a secret, never put it here:  npx wrangler secret put OPENAI_API_KEY
 
-# Document storage is off until R2 is enabled; files stay in Firebase until then. To turn it on, create the
-# bucket (npx wrangler r2 bucket create folio-files), remove the # from the three lines below and deploy.
-# [[r2_buckets]]
-# binding = "FILES"
-# bucket_name = "folio-files"
+# Documents (required now: there is no Firebase fallback)
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "folio-files"
+
+# Password reset emails. Turn on after `npx wrangler email sending enable fabliau.app` succeeds:
+# remove the # from the next two lines and deploy again. Until then, reset requests for moved accounts say
+# emails aren't set up yet; accounts not moved yet still get Firebase's reset email.
+# [[send_email]]
+# name = "EMAIL"

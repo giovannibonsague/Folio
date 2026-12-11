@@ -2,6 +2,7 @@
 <!-- © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. -->
 <html lang="en">
 <head>
+<script>/* Fabliau moved to fabliau.app */if(location.hostname.endsWith('github.io'))location.replace('https://fabliau.app'+location.pathname.replace(/^\/Folio/i,'')+location.search+location.hash);</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>Fabliau — Reset Password</title>
@@ -18,6 +19,11 @@
       <div class="form-group"><label class="form-lbl" for="reset-email">Email</label><input class="form-input" type="email" id="reset-email" placeholder="you@example.com" autocomplete="email" required></div>
       <button class="btn btn-primary" id="reset-btn" style="width:100%;justify-content:center;margin-top:16px">Send reset link</button>
       <p id="reset-msg" role="status" style="font-size:13px;margin-top:14px;line-height:1.6"></p>
+    </form>
+    <form id="newpw-form" hidden>
+      <div class="form-group"><label class="form-lbl" for="newpw">New password</label><input class="form-input" type="password" id="newpw" minlength="6" autocomplete="new-password" required></div>
+      <button class="btn btn-primary" id="newpw-btn" style="width:100%;justify-content:center;margin-top:16px">Save new password</button>
+      <p id="newpw-msg" role="status" style="font-size:13px;margin-top:14px;line-height:1.6"></p>
     </form>
     <div style="text-align:center;margin-top:12px"><a href="login.html" style="color:var(--text3);font-size:12.5px">Back to sign in</a></div>
   </div>
