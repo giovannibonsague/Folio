@@ -146,3 +146,12 @@ test('flashcards: short text delivers fewer cards and is charged only for those'
   assert.equal(r.status, 200); assert.ok(r.body.result.length <= 10); assert.equal(r.body.cost, 1);
   assert.equal((await s.call('/api/ai/usage')).body.used, 1);
 });
+
+test('the site root opens index.html', async () => {
+  const { handle } = await import('../src/index.js');
+  const seen = [];
+  const env = { ASSETS: { fetch: async req => { seen.push(new URL(req.url).pathname); return new Response('ok'); } } };
+  await handle(new Request('https://fabliau.app/'), env);
+  await handle(new Request('https://fabliau.app/login.html'), env);
+  assert.deepEqual(seen, ['/index.html', '/login.html']);
+});
