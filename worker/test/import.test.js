@@ -16,6 +16,7 @@ function firebase() {
       s1: { name: 'small.pdf', type: 'application/pdf', data: 'data:application/pdf;base64,' + b64(small) },
       b1: { name: 'big.pdf', type: 'application/pdf', chunkCount: pieces.length, mimePrefix: 'data:application/pdf;base64,' },
       gone: { name: 'missing.pdf', chunkCount: 2 },
+      r1: { name: 'already.pdf', type: 'application/pdf', store: 'r2', size: 5 },
     },
     chunks: { b1: pieces },
     notes: { n1: { text: 'hello' } },
@@ -44,6 +45,7 @@ test('an old account is copied over in steps: data to D1, documents to R2', asyn
   const s = await setup({ FIREBASE_API_KEY: 'k', FIREBASE_DB_URL: 'https://db.test' });
   const fb = firebase();
   s.outside.handler = fb.handler;
+  s.env.FILES.map.set('fb1/r1', new Uint8Array(5)); // moved to R2 by the old site
   const login = await s.call('/api/auth/login', { auth: '', body: { email: 'old@test.dev', password: 'whatever' } });
   const auth = 'Bearer ' + login.body.token;
   let step, n = 0;
@@ -55,7 +57,8 @@ test('an old account is copied over in steps: data to D1, documents to R2', asyn
   assert.deepEqual(await get('notes'), { n1: { text: 'hello' } });
   assert.deepEqual(await get('drawings/s1'), { 2: 'ok' });
   const files = await get('files');
-  assert.deepEqual(Object.keys(files).sort(), ['b1', 's1']);
+  assert.deepEqual(Object.keys(files).sort(), ['b1', 'r1', 's1']);
+  assert.equal(files.r1.size, 5);
   assert.equal(files.s1.store, 'r2'); assert.equal(files.s1.data, undefined);
   assert.equal(files.b1.store, 'r2'); assert.equal(files.b1.chunkCount, undefined);
   assert.equal(files.b1.size, fb.big.length);

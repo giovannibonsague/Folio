@@ -41,6 +41,7 @@ export function makeR2() {
     put: async (k, v) => { map.set(k, new Uint8Array(await new Response(v).arrayBuffer())); },
     get: async (k, o) => { const v = map.get(k); if (!v) return null; const r = o?.range; return { body: r ? v.slice(r.offset, r.offset + r.length) : v }; },
     delete: async k => { for (const x of [].concat(k)) map.delete(x); },
+    head: async k => (map.has(k) ? { size: map.get(k).length } : null),
     createMultipartUpload: async k => upload(k, crypto.randomUUID()),
     resumeMultipartUpload: (k, id) => upload(k, id),
     list: async ({ prefix }) => ({ objects: [...map.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false }),

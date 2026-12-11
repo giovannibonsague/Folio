@@ -140,6 +140,14 @@ export async function importStep(env, userId, fetcher, now = Date.now()) {
 async function copyFile(env, userId, token, id, meta, fetcher, now) {
   if (!meta || typeof meta !== 'object') return 'skipped';
   const key = `${userId}/${id}`;
+  // Already moved to R2 by the old site: only the record needs copying.
+  if (meta.store === 'r2') {
+    const head = await env.FILES.head(key);
+    if (!head) return 'skipped';
+    await saveObject(env, userId, id, head.size, now);
+    await importNode(env.DB, userId, 'files', { [id]: cleanMeta(meta, head.size) });
+    return 'done';
+  }
   let raw = meta.data || '';
   if (!raw && meta.chunks) { const c = meta.chunks; raw = Array.isArray(c) ? c.join('') : Object.keys(c).sort((a, b) => a - b).map(k => c[k]).join(''); }
   if (!raw && meta.chunkCount > PIECES_PER_PART) return 'multipart';
