@@ -23,6 +23,7 @@ export async function handle(request, env, fetcher = (...a) => fetch(...a)) {
   // The website itself is served from the same Worker; everything outside /api/ is a static file.
   if (!url.pathname.startsWith('/api/') && env.ASSETS) {
     // Exact file names only (the app links to login.html etc.), except that a folder address opens its index.html.
+    if (url.pathname === '/') { url.pathname = '/welcome.html'; return env.ASSETS.fetch(new Request(url, request)); } // the home page; the app itself is /index.html
     if (url.pathname.endsWith('/')) { url.pathname += 'index.html'; return env.ASSETS.fetch(new Request(url, request)); }
     return env.ASSETS.fetch(request);
   }

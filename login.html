@@ -4,79 +4,92 @@
 <head>
 <script>/* Fabliau moved to fabliau.app */if(location.hostname.endsWith('github.io'))location.replace('https://fabliau.app'+location.pathname.replace(/^\/Folio/i,'')+location.search+location.hash);</script>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Fabliau — Sign In</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fabliau — Sign in</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0d0d10">
+<link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Source+Sans+3:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body>
-<!-- BOOT: shown until Firebase reports whether someone is signed in -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 26 26" fill="none"><rect x="2" y="2" width="22" height="22" rx="6" fill="rgba(200,169,110,.12)" stroke="rgba(200,169,110,.45)" stroke-width="1.5"/><rect x="6" y="6" width="8" height="11" rx="1.5" stroke="#c8a96e" stroke-width="1.4"/><path d="M6 9h8M6 12h5" stroke="#c8a96e" stroke-width="1.2" stroke-linecap="round"/><rect x="11" y="12" width="9" height="8" rx="1.5" fill="rgba(200,169,110,.18)" stroke="#c8a96e" stroke-width="1.2"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l16 16M9.9 5.8A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.9 3.7M6.3 7.6A16 16 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 3.7-.8M10 10a3 3 0 0 0 4 4"/></symbol>
+</svg>
+
+<!-- Shown until the app knows whether someone is signed in -->
 <div id="boot-screen" role="status" aria-live="polite">
-  <div class="auth-logo">Fabliau</div>
-  <div class="spinner" id="boot-spinner" style="width:32px;height:32px"></div>
+  <svg width="40" height="40"><use href="#logo"/></svg>
+  <div class="spin" id="boot-spinner"></div>
   <p id="boot-msg">Checking your sign-in…</p>
-  <button class="btn btn-ghost" id="boot-retry" style="display:none" onclick="location.reload()">Try again</button>
+  <button class="b b-line b-sm" id="boot-retry" style="display:none" onclick="location.reload()">Try again</button>
 </div>
 <script>
-window._bootTimer=setTimeout(()=>{
+window._bootTimer=setTimeout(function(){
   document.getElementById('boot-msg').textContent='This is taking longer than usual. Check your connection.';
   document.getElementById('boot-retry').style.display='';
 },10000);
 </script>
 
-<!-- AUTH -->
-<div id="auth-overlay">
-  <div class="auth-hero">
-    <h2>Read, mark up and organize your documents.</h2>
-    <p>Keep your PDFs and presentations in one place, add highlights and notes, and have pages read aloud.</p>
-    <ul class="auth-features">
-      <li><strong>PDFs and slides</strong>Keep PDF and PowerPoint files together in one library.</li>
-      <li><strong>Mark them up</strong>Highlight, draw and add text right on the page.</li>
-      <li><strong>Listen</strong>Have a page, a selection or a whole document read aloud.</li>
-      <li><strong>Notes and quotes</strong>Save notes linked to the file you are reading.</li>
-      <li><strong>Flashcards</strong>Turn what you are reading into cards and review them.</li>
-      <li><strong>Stay organized</strong>Sort files into folders and star your favorites.</li>
-    </ul>
-  </div>
-  <div class="auth-box">
-    <div class="auth-logo">Fabliau</div>
-    <div class="auth-sub">Your personal document studio</div>
-    <div class="auth-tabs">
-      <div class="auth-tab active" onclick="authTab('login')">Sign In</div>
-      <div class="auth-tab" onclick="authTab('signup')">Register</div>
+<div class="auth" id="auth-overlay">
+  <aside class="auth-side" aria-hidden="true">
+    <a class="brand" href="./" tabindex="-1"><svg width="28" height="28"><use href="#logo"/></svg>Fabliau</a>
+    <div class="stage play">
+      <article class="sheet">
+        <div class="sheet-head"><span>Medieval Literature, Week 4.pdf</span><span>Page 12</span></div>
+        <h3>The fabliau</h3>
+        <p>A fabliau is a short comic tale in verse. Most are <span class="hl">written in octosyllabic couplets</span> and run only a few hundred lines.</p>
+      </article>
+      <p class="note">Compare with Chaucer</p>
+      <div class="card">
+        <span class="card-in"><span class="card-face">
+          <span class="card-kind">From your highlight</span>
+          <span class="card-q">What verse form do most fabliaux use?</span>
+        </span></span>
+      </div>
     </div>
-    <div class="auth-form active" id="af-login">
-      <div class="form-group"><label class="form-lbl">Email</label><input class="form-input" type="email" id="l-email" placeholder="you@example.com" autocomplete="email"></div>
-      <div class="form-group"><label class="form-lbl">Password</label><input class="form-input" type="password" id="l-pw" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"></div>
-      <div class="auth-err" id="l-err"></div>
-      <div id="login-attempts-warning"></div>
-      <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:16px" onclick="doLogin()">Sign In</button>
-      <div style="text-align:center;margin-top:12px"><a href="reset.html" style="color:var(--text3);font-size:12.5px">Forgot password?</a></div>
+    <blockquote>Your highlights, notes and flashcards stay with the document, on every device you sign in to.</blockquote>
+  </aside>
+
+  <section class="auth-main">
+    <a class="brand mobile-brand" href="./"><svg width="26" height="26"><use href="#logo"/></svg>Fabliau</a>
+    <div class="auth-panel">
+      <h1 id="auth-title">Welcome back</h1>
+      <p class="sub" id="auth-sub">Sign in to pick up where you left off.</p>
+
+      <div class="seg" role="tablist" aria-label="Sign in or create an account">
+        <button type="button" class="auth-tab active" role="tab" id="tab-login" aria-selected="true" aria-controls="af-login" onclick="authTab('login')">Sign in</button>
+        <button type="button" class="auth-tab" role="tab" id="tab-signup" aria-selected="false" aria-controls="af-signup" onclick="authTab('signup')">Create account</button>
+      </div>
+
+      <div class="auth-form active" id="af-login" role="tabpanel" aria-labelledby="tab-login">
+        <div class="fld"><label for="l-email">Email</label><div class="inp"><input type="email" id="l-email" placeholder="you@example.com" autocomplete="email"></div></div>
+        <div class="fld"><label for="l-pw">Password <a href="reset.html">Forgot password?</a></label><div class="inp"><input class="has-eye" type="password" id="l-pw" placeholder="Your password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"><button type="button" class="eye" aria-label="Show password" data-eye="l-pw"><svg class="on" width="20" height="20"><use href="#eye"/></svg><svg class="off" width="20" height="20"><use href="#eye-off"/></svg></button></div></div>
+        <div class="auth-err" id="l-err" role="alert"></div>
+        <div id="login-attempts-warning"></div>
+        <button class="b b-gold" type="button" onclick="doLogin()">Sign in</button>
+      </div>
+
+      <div class="auth-form" id="af-signup" role="tabpanel" aria-labelledby="tab-signup">
+        <div class="fld"><label for="s-name">Name</label><div class="inp"><input type="text" id="s-name" placeholder="What should we call you?" autocomplete="name"></div></div>
+        <div class="fld"><label for="s-email">Email</label><div class="inp"><input type="email" id="s-email" placeholder="you@example.com" autocomplete="email"></div></div>
+        <div class="fld"><label for="s-pw">Password</label><div class="inp"><input class="has-eye" type="password" id="s-pw" placeholder="At least 6 characters" autocomplete="new-password" onkeydown="if(event.key==='Enter')doSignup()"><button type="button" class="eye" aria-label="Show password" data-eye="s-pw"><svg class="on" width="20" height="20"><use href="#eye"/></svg><svg class="off" width="20" height="20"><use href="#eye-off"/></svg></button></div></div>
+        <div class="auth-err" id="s-err" role="alert"></div>
+        <button class="b b-gold" type="button" onclick="doSignup()">Create free account</button>
+        <p class="hint">The free plan includes 40 MB of storage. No card needed.</p>
+      </div>
+
+      <div class="after"><span>Looking for more storage?</span><a href="pricing.html">See plans</a></div>
     </div>
-    <div class="auth-form" id="af-signup">
-      <div class="form-group"><label class="form-lbl">Name</label><input class="form-input" type="text" id="s-name" placeholder="Your name"></div>
-      <div class="form-group"><label class="form-lbl">Email</label><input class="form-input" type="email" id="s-email" placeholder="you@example.com" autocomplete="email"></div>
-      <div class="form-group"><label class="form-lbl">Password</label><input class="form-input" type="password" id="s-pw" placeholder="••••••••" autocomplete="new-password" onkeydown="if(event.key==='Enter')doSignup()"></div>
-      <div class="auth-err" id="s-err"></div>
-      <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:16px" onclick="doSignup()">Create Account</button>
-    </div>
-    <div style="text-align:center;margin-top:14px"><a href="pricing.html" style="color:var(--accent);font-size:13px">See plans</a></div>
-    <div class="auth-steps">
-      <h3>How it works</h3>
-      <ol>
-        <li>Create an account or sign in.</li>
-        <li>Add a PDF or PowerPoint file.</li>
-        <li>Open it to read, highlight and take notes.</li>
-      </ol>
-    </div>
-  </div>
+    <div class="auth-legal"><a href="./">Home</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy policy</a></div>
+  </section>
 </div>
 
 <script type="module" src="js/login.js"></script>
-<div class="login-legal"><a href="terms.html">Terms</a><a href="privacy.html">Privacy policy</a><span>© 2026 Fabliau. All rights reserved.</span></div>
 </body>
 </html>
