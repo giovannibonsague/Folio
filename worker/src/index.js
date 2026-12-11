@@ -21,7 +21,11 @@ async function readJson(request, max = MAX_BODY) {
 export async function handle(request, env, fetcher = (...a) => fetch(...a)) {
   const url = new URL(request.url);
   // The website itself is served from the same Worker; everything outside /api/ is a static file.
-  if (!url.pathname.startsWith('/api/') && env.ASSETS) return env.ASSETS.fetch(request);
+  if (!url.pathname.startsWith('/api/') && env.ASSETS) {
+    // Exact file names only (the app links to login.html etc.), except that a folder address opens its index.html.
+    if (url.pathname.endsWith('/')) { url.pathname += 'index.html'; return env.ASSETS.fetch(new Request(url, request)); }
+    return env.ASSETS.fetch(request);
+  }
   const origin = request.headers.get('origin') || '';
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim());
   const cors = allowed.includes(origin) ? {
