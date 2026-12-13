@@ -2382,10 +2382,12 @@ const TOUR_STEPS=[
 ];
 let tourStep=0;
 // Shown once per account, and counted as seen as soon as it appears, so leaving halfway doesn't bring it back.
+let tourStarting=false;
 async function startTour(){
+  if(tourStarting)return;tourStarting=true;
   for(let i=0;i<100&&!(window._FB&&uid());i++)await new Promise(r=>setTimeout(r,100));
   const id=window._FB&&uid();
-  if(!id||document.getElementById('onboard-overlay').classList.contains('open'))return;
+  if(!id||document.getElementById('onboard-overlay').classList.contains('open')){tourStarting=false;return}
   const key='folio_tour_done_'+id;
   try{
     if(localStorage.getItem(key))return;
