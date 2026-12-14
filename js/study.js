@@ -48,7 +48,9 @@ const basicOpen = openFileById;
 openFileById = async id => {
   const target = wanted; wanted = null;
   let page = target;
-  if (!page) { try { page = (await dbGet(`users/${uid()}/progress/${id}`))?.page; } catch { /* use this browser's copy */ } }
+  const resume = !window.FolioMore?.prefs().noResume;
+  if (!page && !resume) localStorage.removeItem('folio_page_' + id);
+  if (!page && resume) { try { page = (await dbGet(`users/${uid()}/progress/${id}`))?.page; } catch { /* use this browser's copy */ } }
   if (page) localStorage.setItem('folio_page_' + id, page);
   openedAt = Date.now(); saved = '';
   const result = await basicOpen(id);
@@ -65,26 +67,11 @@ openFileById = async id => {
 };
 const openAt = (id, page) => { wanted = page; openFileById(id); };
 const basicClose = closeViewer;
-closeViewer = () => { if (Date.now() - openedAt > 3500) remember(true); basicClose(); setTimeout(refresh, 300); };
-
-// ── Continue reading (home) ──
-async function drawContinue() {
-  if (curPage !== 'dashboard') return;
-  const progress = (await dbGet(`users/${uid()}/progress`)) || {};
-  const recent = Object.entries(progress).map(([id, p]) => ({ ...p, file: allFiles.find(f => f.id === id) }))
-    .filter(p => p.file && p.total > 1).sort((a, b) => b.at - a.at).slice(0, 3);
-  let box = $('continue');
-  if (!box) { box = el('section', { id: 'continue' }); document.querySelector('#page-dashboard .stat-row').before(box); }
-  box.replaceChildren(...(recent.length ? [el('div', { class: 'sec-title' }, 'Continue reading'), el('div', { class: 'cont-row' }, ...recent.map(p => {
-    const percent = Math.min(100, Math.round(p.page / p.total * 100));
-    const bar = el('i'); bar.style.width = percent + '%';
-    return el('button', { class: 'cont-card', onclick: () => openAt(p.file.id, p.page) },
-      el('strong', {}, p.file.name), el('span', {}, `${unitOf(p.file.type)} ${p.page} of ${p.total} · ${percent}%`), el('div', { class: 'cont-bar' }, bar));
-  }))] : []));
-}
+closeViewer = () => { if (Date.now() - openedAt > 3500) remember(true); basicClose(); setTimeout(() => { refresh(); progressAsked = false; renderFiles(); renderHistory(); }, 600); };
 
 // ── Highlights page ──
-let marks = [], query = '';
+const ui = () => window.FolioUI;
+let marks = [], query = '', only = 'all', cards = new Map();
 async function loadMarks() {
   const all = (await dbGet(`users/${uid()}/annotations`)) || {};
   marks = allFiles.map(file => ({
@@ -93,25 +80,41 @@ async function loadMarks() {
       .sort((a, b) => a.page - b.page || (a.createdAt || 0) - (b.createdAt || 0)),
   })).filter(g => g.items.length);
 }
+// Cards already made, by document, so a highlight can say it is in Review.
+async function loadCards() {
+  const { decks: found } = await api('/api/decks');
+  cards = new Map(await Promise.all(found.filter(d => d.documentId).map(async d => [d.documentId, (await api(`/api/decks/${d.id}/cards`)).cards])));
+}
+const inDeck = (fileId, h) => {
+  const gap = gapCard(h.text || '');
+  return !!gap && (cards.get(fileId) || []).some(c => c.front === gap.front);
+};
+const shortPage = (type, n) => type === 'pdf' ? `p. ${n}` : `${unitOf(type)} ${n}`;
 // A fill-the-gap card: the longest word is hidden.
 function gapCard(text) {
   const word = (text.match(/[\p{L}\p{N}'’-]{5,}/gu) || []).sort((a, b) => b.length - a.length)[0];
   if (!word || text.split(/\s+/).length < 3) return null;
   return { front: text.replace(word, '_____').slice(0, 500), back: word };
 }
-async function makeCards(group, button) {
-  const cards = group.items.map(h => gapCard(h.text || '')).filter(Boolean);
-  if (!cards.length) return toast('Highlight a few full sentences first');
+async function saveCards(file, found) {
+  const { decks: mine } = await api('/api/decks');
+  const deck = mine.find(d => d.documentId === file.id) || await api('/api/decks', { name: file.name.slice(0, 80), documentId: file.id });
+  let added = 0;
+  for (let i = 0; i < found.length; i += 40) added += (await api(`/api/decks/${deck.id}/cards`, { cards: found.slice(i, i + 40) })).added;
+  return added;
+}
+// One group, one highlight, or everything on the page.
+async function makeCards(groups, button) {
+  const work = groups.map(g => [g.file, g.items.filter(h => !inDeck(g.file.id, h)).map(h => gapCard(h.text || '')).filter(Boolean)]).filter(([, c]) => c.length);
+  if (!work.length) return toast(groups.some(g => g.items.some(h => inDeck(g.file.id, h))) ? 'These are already in Review' : 'Highlight a few full sentences first');
   button.disabled = true;
+  let added = 0;
   try {
-    const { decks } = await api('/api/decks');
-    const deck = decks.find(d => d.documentId === group.file.id) || await api('/api/decks', { name: group.file.name.slice(0, 80), documentId: group.file.id });
-    let added = 0;
-    for (let i = 0; i < cards.length; i += 40) {
-      added += (await api(`/api/decks/${deck.id}/cards`, { cards: cards.slice(i, i + 40) })).added;
-    }
+    for (const [file, found] of work) added += await saveCards(file, found);
     toast(added ? `Added ${added} card${added === 1 ? '' : 's'}. Find them in Review.` : 'These cards are already in the deck');
   } catch (e) { e.code === 'deck_limit' ? FolioPlan.upsell(e.message, 'Pro') : toast(e.message); }
+  await loadCards().catch(() => {});
+  drawMarks();
   button.disabled = false;
 }
 async function exportNotes() {
@@ -127,31 +130,54 @@ async function exportNotes() {
 }
 function drawMarks() {
   const out = $('hl-list');
+  if (!out) return;
+  const { el: make, plural } = ui();
   const q = query.toLowerCase();
-  const groups = marks.map(g => ({ ...g, items: g.items.filter(h => !q || (h.text || '').toLowerCase().includes(q) || g.file.name.toLowerCase().includes(q)) })).filter(g => g.items.length);
-  if (!groups.length) return out.replaceChildren(el('p', { class: 'study-empty' }, marks.length ? 'No highlights match that search.' : 'No highlights yet. Open a document and highlight something.'));
-  out.replaceChildren(...groups.map(g => {
-    const cards = el('button', { class: 'btn btn-ghost' }, 'Make flashcards');
-    cards.onclick = () => makeCards(g, cards);
-    return el('section', { class: 'study-card' },
-      el('div', { class: 'study-head' }, el('h2', {}, g.file.name), cards),
-      ...g.items.map(h => {
-        const row = el('button', { class: 'hl-row', onclick: () => openAt(g.file.id, h.page) }, el('q', {}, h.text || ''), el('span', {}, `${unitOf(g.file.type)} ${h.page}`));
-        if (/^#[0-9a-f]{6}$/i.test(h.color)) row.style.borderLeftColor = h.color;
-        return row;
-      }));
-  }));
+  const total = marks.reduce((n, g) => n + g.items.length, 0);
+  if (only !== 'all' && !marks.some(g => g.file.id === only)) only = 'all';
+  $('pg-sub').textContent = `${plural(total, 'highlight')} across ${plural(marks.length, 'document')}`;
+  const all = make('button', { type: 'button', class: 'btn btn-primary d-only', onclick: e => makeCards(marks, e.currentTarget) }, ui().icon('cards'), 'Turn all into flashcards');
+  $('hl-actions').replaceChildren(...(total ? [all, make('span', { class: 'pill m' }, `${total} saved`)] : []));
+  const chip = (id, label) => make('button', { type: 'button', class: 'fchip' + (only === id ? ' on' : ''), 'aria-pressed': String(only === id), onclick: () => { only = id; drawMarks(); } }, label);
+  const short = name => name.replace(/\.[a-z0-9]+$/i, '').slice(0, 28);
+  $('hl-chips').replaceChildren(...(marks.length ? [chip('all', `All (${total})`), ...marks.map(g => chip(g.file.id, `${short(g.file.name)} (${g.items.length})`))] : []));
+  const groups = marks.filter(g => only === 'all' || g.file.id === only)
+    .map(g => ({ ...g, items: g.items.filter(h => !q || [h.text, h.note, g.file.name].some(v => (v || '').toLowerCase().includes(q))) })).filter(g => g.items.length);
+  if (!groups.length) return out.replaceChildren(make('p', { class: 'empty-line' }, marks.length ? 'No highlights match that search.' : 'No highlights yet. Open a document and highlight something.'));
+  let n = 0;
+  out.replaceChildren(...groups.map(g => make('section', { class: 'hl-group' },
+    make('div', { class: 'block-head' }, make('h2', { class: 'eyebrow' }, g.file.name), make('span', { class: 'mono' }, plural(g.items.length, 'highlight'))),
+    g.items.map(h => {
+      const dot = make('i', { class: 'hl-dot' });
+      dot.style.background = /^#[0-9a-f]{6}$/i.test(h.color) ? h.color : 'var(--accent)';
+      const row = make('article', { class: 'hl-item' }, dot,
+        make('button', { type: 'button', class: 'hl-quote', onclick: () => openAt(g.file.id, h.page) }, make('span', {}, `“${h.text || ''}”`)),
+        make('div', { class: 'hl-side' }, make('span', { class: 'mono' }, shortPage(g.file.type, h.page)),
+          inDeck(g.file.id, h) ? make('span', { class: 'pill accent' }, 'In Review')
+            : make('button', { type: 'button', class: 'btn btn-ghost', onclick: e => makeCards([{ file: g.file, items: [h] }], e.currentTarget) }, '+ Card')),
+        h.note ? make('p', { class: 'hl-note' }, make('b', {}, 'Note:'), h.note) : null);
+      row.style.setProperty('--i', Math.min(n++, 12));
+      return row;
+    }))),
+    make('p', {}, make('button', { id: 'hl-export', type: 'button', class: 'link', onclick: exportNotes }, 'Export notes')));
 }
+let marking = false;
 async function renderMarks() {
   const root = $('hl-page');
-  if (!root) return;
+  if (!root || marking) return;
+  marking = true;
   if (!$('hl-list')) {
-    const search = el('input', { class: 'form-input', type: 'search', placeholder: 'Search your highlights', 'aria-label': 'Search highlights' });
+    const { el: make, icon } = ui();
+    const search = make('input', { type: 'search', placeholder: 'Search highlights or margin notes…', 'aria-label': 'Search highlights' });
     search.oninput = () => { query = search.value; drawMarks(); };
-    root.replaceChildren(el('div', { class: 'study-tools' }, search, el('button', { id: 'hl-export', class: 'btn btn-ghost', onclick: exportNotes }, 'Export notes')),
-      el('div', { id: 'hl-list' }, el('p', { class: 'study-empty' }, 'Loading your highlights…')));
+    root.replaceChildren(make('label', { class: 'search-box' }, icon('search'), search), make('div', { id: 'hl-chips', class: 'chips' }),
+      make('div', { id: 'hl-list' }, make('p', { class: 'empty-line' }, 'Loading your highlights…')));
   }
-  try { await loadMarks(); drawMarks(); } catch { $('hl-list').replaceChildren(el('p', { class: 'study-empty' }, "Couldn't load your highlights.")); }
+  try {
+    await loadMarks(); drawMarks();
+    await loadCards().then(drawMarks).catch(() => {});
+  } catch { $('hl-list').replaceChildren(ui().el('p', { class: 'empty-line' }, "Couldn't load your highlights.")); }
+  marking = false;
 }
 
 // ── Spaced repetition ──
@@ -170,62 +196,94 @@ function ankiText(deck) {
   const field = v => '"' + String(v).replace(/[\t\r\n]+/g, ' ').replace(/"/g, '""') + '"';
   return ['#separator:tab', '#html:false', '#deck:' + deck.name.replace(/\s+/g, ' '), ...deck.cards.map(c => field(c.front) + '\t' + field(c.back))].join('\n') + '\n';
 }
-let decks = [], srs = {}, session = null, reviewing = false;
+let decks = [], srs = {}, session = null, reviewing = false, scope = 'all';
 const isDue = c => !srs[c.id] || srs[c.id].due <= Date.now();
 async function renderReview() {
   const root = $('review-page');
   if (!root || session || reviewing) return;
   reviewing = true;
-  if (!root.children.length) root.replaceChildren(el('p', { class: 'study-empty' }, 'Loading your decks…'));
+  if (!root.children.length) root.replaceChildren(ui().el('p', { class: 'empty-line' }, 'Loading your decks…'));
   try {
     const found = (await api('/api/decks')).decks;
     decks = await Promise.all(found.map(async d => ({ ...d, cards: (await api(`/api/decks/${d.id}/cards`)).cards })));
     srs = (await dbGet(`users/${uid()}/srs`)) || {};
-    drawDecks();
-  } catch (e) { root.replaceChildren(el('p', { class: 'study-empty' }, e.message)); }
+    // Where each gap-fill card came from, so the card can name its page.
+    await loadMarks().catch(() => {});
+    start(scope);
+  } catch (e) { root.replaceChildren(ui().el('p', { class: 'empty-line' }, e.message)); }
   reviewing = false;
 }
-function drawDecks() {
+function source(card) {
+  const deck = decks.find(d => d.cards.some(c => c.id === card.id));
+  const group = marks.find(g => g.file.id === deck?.documentId);
+  const hit = group?.items.find(h => gapCard(h.text || '')?.front === card.front);
+  return (deck?.name || 'Flashcard') + (hit ? ` · ${shortPage(group.file.type, hit.page)}` : '');
+}
+// Starts a round: the due cards of everything or of one deck. A deck with nothing due is practised whole.
+function start(id) {
+  scope = decks.some(d => d.id === id) ? id : 'all';
+  const deck = decks.find(d => d.id === scope);
+  let queue = deck ? deck.cards.filter(isDue) : decks.flatMap(d => d.cards.filter(isDue));
+  if (deck && !queue.length) queue = deck.cards.slice();
+  session = queue.length ? { queue: queue.sort(() => Math.random() - .5), done: 0, shown: false } : null;
+  draw();
+}
+const dueCount = () => decks.reduce((n, d) => n + d.cards.filter(isDue).length, 0);
+function decksBlock() {
+  const { el: make, icon, openMenu, plural } = ui();
+  const exported = async run => { if (await FolioPlan.allow('export')) run(); };
+  // Leading symbols are neutralised so a spreadsheet never runs a card as a formula.
+  const cell = v => '"' + String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
+  return make('section', { class: 'block decks-block' }, make('h2', { class: 'eyebrow' }, 'Your decks'),
+    make('div', { class: 'decks' }, decks.map((d, i) => {
+      const more = make('button', { type: 'button', class: 'dots', 'aria-label': 'Options for ' + d.name }, icon('dots'));
+      more.onclick = e => {
+        e.stopPropagation();
+        openMenu(more, [
+          [d.cards.some(isDue) ? 'Review' : 'Practise', () => d.cards.length ? start(d.id) : toast('This deck is empty')],
+          ['Export CSV', () => exported(() => download(d.name + '.csv', ['Front,Back', ...d.cards.map(c => cell(c.front) + ',' + cell(c.back))].join('\r\n'), 'text/csv'))],
+          ['Export Anki', () => exported(() => download(d.name + '.txt', ankiText(d), 'text/plain'))],
+        ]);
+      };
+      const card = make('div', { class: 'card deck' },
+        make('button', { type: 'button', class: 'deck-main', onclick: () => d.cards.length ? start(d.id) : toast('This deck is empty') },
+          make('strong', {}, d.name), make('span', {}, `${d.cards.filter(isDue).length} due · ${plural(d.cards.length, 'card')}`)), more);
+      card.style.setProperty('--i', Math.min(i, 9));
+      return card;
+    })));
+}
+function draw() {
   const root = $('review-page');
-  session = null;
-  if (!decks.length) return root.replaceChildren(el('p', { class: 'study-empty' }, 'No flashcard decks yet. Make cards from the Highlights page or with AI Study.'));
-  const due = decks.flatMap(d => d.cards.filter(isDue));
-  root.replaceChildren(
-    el('div', { class: 'study-card review-top' }, el('div', {}, el('h2', {}, due.length ? `${due.length} card${due.length === 1 ? '' : 's'} to review` : "You're all caught up"),
-      el('p', {}, 'Cards you find hard come back sooner.')), due.length ? el('button', { id: 'review-all', class: 'btn btn-primary', onclick: () => start(due) }, 'Start review') : null),
-    ...decks.map(d => {
-      const mine = d.cards.filter(isDue);
-      return el('div', { class: 'study-card deck-row' }, el('div', {}, el('h2', {}, d.name), el('p', {}, `${d.cards.length} card${d.cards.length === 1 ? '' : 's'} · ${mine.length} due`)),
-        el('div', { class: 'deck-actions' },
-          el('button', { class: 'btn btn-ghost', onclick: async () => {
-            if (!(await FolioPlan.allow('export'))) return;
-            // Leading symbols are neutralised so a spreadsheet never runs a card as a formula.
-            const cell = v => '"' + String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
-            download(d.name + '.csv', ['Front,Back', ...d.cards.map(c => cell(c.front) + ',' + cell(c.back))].join('\r\n'), 'text/csv');
-          } }, 'Export CSV'),
-          el('button', { class: 'btn btn-ghost', onclick: async () => {
-            if (await FolioPlan.allow('export')) download(d.name + '.txt', ankiText(d), 'text/plain');
-          } }, 'Export Anki'),
-          el('button', { class: 'btn btn-primary', onclick: () => d.cards.length ? start(mine.length ? mine : d.cards) : toast('This deck is empty') }, mine.length ? 'Review' : 'Practise')));
-    }));
-}
-function start(cards) { session = { queue: cards.slice().sort(() => Math.random() - .5), done: 0, shown: false }; step(); }
-function step() {
-  const root = $('review-page'), card = session.queue[0];
-  if (!card) {
-    const done = session.done; session = null;
-    drawDecks(); return toast(`Review finished: ${done} answer${done === 1 ? '' : 's'}`);
+  if (!root) return;
+  const { el: make, plural } = ui();
+  const due = dueCount(), pill = $('due-pill');
+  pill.hidden = !decks.length;
+  pill.textContent = `${due} due today`;
+  if (!decks.length) return root.replaceChildren(make('p', { class: 'empty-line' }, 'No flashcard decks yet. Make cards from the Highlights page or with AI Study.'));
+  const pick = make('select', { class: 'sel', 'aria-label': 'Which cards' }, make('option', { value: 'all' }, `All due cards (${due})`),
+    decks.map(d => make('option', { value: d.id }, `${d.name} (${d.cards.filter(isDue).length} due)`)));
+  pick.value = scope;
+  pick.onchange = () => start(pick.value);
+  const top = make('div', { class: 'rv-top' }, pick);
+  if (!session) {
+    return root.replaceChildren(top, make('div', { class: 'card ai-panel-card' }, make('strong', {}, "You're all caught up"),
+      make('span', { class: 'muted' }, 'Cards you find hard come back sooner. Pick a deck to practise it anyway.')), decksBlock());
   }
-  const face = el('button', { class: 'review-card' + (session.shown ? ' flipped' : ''), onclick: reveal },
-    el('span', {}, session.shown ? 'Answer' : 'Question'), el('p', {}, session.shown ? card.back : card.front), session.shown ? el('small', {}, card.front) : null);
-  const label = g => { const s = schedule(srs[card.id], g); return s.interval ? s.interval + (s.interval === 1 ? ' day' : ' days') : 'soon'; };
-  root.replaceChildren(
-    el('div', { class: 'review-bar' }, el('span', {}, `${session.queue.length} left`), el('button', { class: 'btn btn-ghost', onclick: drawDecks }, 'Stop')),
-    face,
-    session.shown ? el('div', { class: 'grades' }, ...['Again', 'Hard', 'Good', 'Easy'].map((name, g) => el('button', { class: 'grade g' + g, onclick: () => grade(g) }, el('b', {}, name), el('span', {}, label(g)))))
-      : el('button', { id: 'show-answer', class: 'btn btn-primary', onclick: reveal }, 'Show answer'));
+  const card = session.queue[0], at = session.done + 1, of = session.done + session.queue.length;
+  const fill = make('i'); fill.style.width = at / of * 100 + '%';
+  top.append(make('div', { class: 'rv-count' }, make('span', { class: 'mono' }, `Card ${at} of ${of}`), make('div', { class: 'bar' }, fill)));
+  const face = make('button', { type: 'button', class: 'card qcard' + (session.shown ? ' back' : ''), onclick: reveal },
+    make('span', { class: 'qcard-head' }, make('span', {}, source(card)), make('span', {}, session.shown ? 'Answer' : 'Question')),
+    make('p', {}, session.shown ? card.back : card.front),
+    session.shown ? make('span', { class: 'from' }, card.front) : make('small', {}, 'Click card to reveal answer'));
+  const label = g => { const s = schedule(srs[card.id], g); return s.interval ? plural(s.interval, 'day') : 'soon'; };
+  root.replaceChildren(top, face,
+    make('div', { class: 'rv-actions' }, session.shown
+      ? ['Again', 'Hard', 'Good', 'Easy'].map((name, g) => make('button', { type: 'button', class: 'btn btn-ghost grade', onclick: () => grade(g) }, name, make('small', {}, label(g))))
+      : make('button', { id: 'show-answer', type: 'button', class: 'btn btn-primary', onclick: reveal }, 'Show answer')),
+    decksBlock());
 }
-function reveal() { if (session && !session.shown) { session.shown = true; step(); } }
+function reveal() { if (session && !session.shown) { session.shown = true; draw(); } }
 function grade(g) {
   if (!session?.shown) return;
   const card = session.queue.shift();
@@ -233,10 +291,12 @@ function grade(g) {
   srs[card.id] = schedule(srs[card.id], g);
   dbSet(`users/${uid()}/srs/${card.id}`, srs[card.id]).catch(() => toast("Couldn't save your progress"));
   if (g === 0) session.queue.splice(Math.min(3, session.queue.length), 0, card);
-  session.done++; session.shown = false; step();
+  session.done++; session.shown = false;
+  if (!session.queue.length) { toast(`Review finished: ${session.done} answer${session.done === 1 ? '' : 's'}`); session = null; }
+  draw();
 }
 document.addEventListener('keydown', e => {
-  if (!session || $('viewer')?.classList.contains('open') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  if (!session || $('viewer')?.classList.contains('open') || $('palette') || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(e.target.tagName)) return;
   if (!session.shown && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); reveal(); }
   else if (session.shown && /^[1-4]$/.test(e.key)) grade(+e.key - 1);
 });
@@ -246,17 +306,12 @@ function refresh() {
   clearTimeout(timer);
   timer = setTimeout(() => {
     if (!uid() || $('viewer')?.classList.contains('open')) return;
-    drawContinue().catch(() => {});
     renderMarks(); renderReview();
   }, 250);
 }
 const basicDash = renderDash;
 renderDash = () => { basicDash(); refresh(); };
 // One card into the document's own deck, creating the deck the first time.
-async function addCard(file, front, back) {
-  const { decks: mine } = await api('/api/decks');
-  const deck = mine.find(d => d.documentId === file.id) || await api('/api/decks', { name: file.name.slice(0, 80), documentId: file.id });
-  return (await api(`/api/decks/${deck.id}/cards`, { cards: [{ front, back }] })).added;
-}
+const addCard = (file, front, back) => saveCards(file, [{ front, back }]);
 window.FolioStudy = { openAt, schedule, gapCard, ankiText, addCard, api };
 })();

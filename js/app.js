@@ -64,7 +64,7 @@ function closeMobileNav(){document.getElementById('nav').classList.remove('mobil
 function showPage(n){
   closeMobileNav();
   if(n!==curPage){location.href=PAGE_URLS[n];return}
-  if(n==='files'){currentFolderId=null;document.getElementById('f-filter').value='all';history.replaceState(null,'','files.html');renderFiles();renderNavFolders()}
+  if(n==='files'){currentFolderId=null;document.getElementById('f-filter').value='all';history.replaceState(null,'','files.html');renderFiles()}
 }
 function markActiveNav(){
   document.querySelectorAll('.nav-item[data-page],.mob-nav-item[data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===curPage));
@@ -123,7 +123,7 @@ async function finishOnboard(){
 }
 
 // ═══ FIREBASE ═══
-function uid(){return _FB.auth.currentUser?.uid}
+function uid(){return window._FB?.auth.currentUser?.uid}
 async function dbSet(path,data){const{db,ref,set}=_FB;await set(ref(db,path),data)}
 async function dbGet(path){const{db,ref,get}=_FB;const s=await get(ref(db,path));return s.val()}
 async function dbPush(path,data){const{db,ref,push,set}=_FB;const r=push(ref(db,path));await set(r,data);return r.key}
@@ -135,14 +135,14 @@ async function loadData(){
   onValue(ref(db,`users/${uid()}/files`),s=>{
     const d=s.val()||{};
     allFiles=Object.entries(d).map(([id,f])=>({id,...f})).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
-    renderDash();renderNavFolders();
+    renderDash();updateCounts();
     if(curPage==='files')renderFiles();
     updateStorage();
   });
   onValue(ref(db,`users/${uid()}/folders`),s=>{
     const d=s.val()||{};
     allFolders=Object.entries(d).map(([id,f])=>({id,...f}));
-    renderDash();renderNavFolders();
+    renderDash();updateCounts();
     if(curPage==='files')renderFiles();
   });
   // Load job for account page
@@ -207,6 +207,7 @@ async function processUpload(file){
   });
 
   fill.style.width='44%';lbl.textContent='Processing…';mb.textContent=`${totalMB} MB`;
+  let pages=0;
 
   // Count pages for PDF (fast - just get numPages from doc without rendering)
   if(type==='pdf'){
@@ -216,7 +217,7 @@ async function processUpload(file){
       const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
       lbl.textContent='Analysing pages…';fill.style.width='50%';
       const doc=await pdfjsLib.getDocument({data:bin,disableFontFace:true,disableRange:true}).promise;
-      pgStatus.textContent=`${doc.numPages} pages total`;
+      pages=doc.numPages;pgStatus.textContent=`${pages} pages total`;
       doc.destroy();
       fill.style.width='60%';
     }catch(e){pgStatus.textContent=''}
@@ -224,9 +225,10 @@ async function processUpload(file){
 
   fill.style.width='65%';lbl.textContent='Uploading to cloud…';
   try{
-    await FolioPlan.storeFile({name:file.name,type,size:file.size,folderId:currentFolderId||null},file,(done,total)=>{
+    const id=await FolioPlan.storeFile({name:file.name,type,size:file.size,folderId:currentFolderId||null,...(pages?{pages}:{})},file,(done,total)=>{
       fill.style.width=(65+done/total*34)+'%';lbl.textContent=`Saving… ${Math.round(done/total*100)}%`;
     });
+    addHistory(id,file.name,type,'added').catch(()=>{});
   }catch(e){closeUpload();toast(e.message||'Upload failed');return}
 
   fill.style.width='100%';lbl.textContent='Done!';mb.textContent='';
@@ -254,158 +256,117 @@ function openFolder(id){
   history.replaceState(null,'','files.html?folder='+encodeURIComponent(id));
   document.getElementById('f-filter').value='all';
   currentFolderId=id;
-  // Navigate to files page without resetting currentFolderId
-  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-  document.getElementById('page-files').classList.add('active');
-  document.querySelectorAll('.nav-item[data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page==='files'));
-  curPage='files';
-  closeMobileNav();
   renderFiles();
-  // Highlight active folder in nav
-  document.querySelectorAll('.nav-folder-item').forEach(el=>{
-    const isActive=el.dataset.fid===id;
-    el.style.background=isActive?'var(--accent3)':'';
-    el.style.color=isActive?'var(--accent)':'';
-  });
 }
-function renderNavFolders(){
-  const el=document.getElementById('nav-folders');
-  document.getElementById('nav-folders-title').style.display=allFolders.length?'':'none';
-  el.innerHTML=allFolders.map(f=>`
-    <div class="nav-folder-item" data-fid="${f.id}" onclick="openFolder('${f.id}')">
-      <svg width="14" height="14" fill="none" viewBox="0 0 14 14"><path d="M1 3a1 1 0 011-1h3l1 1.5H12a1 1 0 011 1v6a1 1 0 01-1 1H2a1 1 0 01-1-1V3z" fill="${f.color}44" stroke="${f.color}" stroke-width="1.2"/></svg>
-      <span class="nav-lbl" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span>
-    </div>`).join('');
-  el.querySelectorAll('.nav-folder-item').forEach(i=>{if(i.dataset.fid===currentFolderId)i.style.background='var(--accent3)'});
+function updateCounts(){
+  const n=document.getElementById('nav-count');
+  if(n)n.textContent=allFiles.length+allFolders.length||'';
 }
 
 // ═══ DASHBOARD ═══
+// Drawn by js/dashboard.js, which only the dashboard page loads.
+function renderDash(){if(curPage==='dashboard')window.FolioDash?.render()}
+
 // Long lists load a screenful at a time and fetch more as you scroll.
-let filesLimit=30,filesSig='',dashLimit=8;
+let filesLimit=30,filesSig='';
 function moreOnScroll(host,more){
   host.querySelector('.load-more')?.remove();
   const s=document.createElement('div');s.className='load-more';s.style.cssText='grid-column:1/-1;height:2px';host.append(s);
   const io=new IntersectionObserver(e=>{if(e[0].isIntersecting){io.disconnect();more()}},{rootMargin:'500px'});io.observe(s);
 }
 const keepShown=(host,count)=>[...host.children].slice(0,count).forEach(c=>{c.style.animation='none'});
-function renderDash(){
-  if(curPage!=='dashboard')return;
-  document.getElementById('s-total').textContent=allFiles.length;
-  document.getElementById('s-pdfs').textContent=allFiles.filter(f=>f.type==='pdf').length;
-  document.getElementById('s-pptx').textContent=allFiles.filter(f=>f.type==='pptx').length;
-  document.getElementById('s-favs').textContent=allFiles.filter(f=>f.fav).length;
 
-  const df=document.getElementById('dash-folders');
-  df.innerHTML=allFolders.length?allFolders.map((f,i)=>`
-    <div class="file-row" data-folder-id="${f.id}" style="animation-delay:${i*.04}s">
-      <div class="file-icon folder"><svg width="20" height="20" fill="none" viewBox="0 0 20 20"><path d="M2 5a1 1 0 011-1h4l2 2.5H16a1 1 0 011 1v8a1 1 0 01-1 1H3a1 1 0 01-1-1V5z" fill="${f.color}22" stroke="${f.color}" stroke-width="1.5"/></svg></div>
-      <div class="file-info"><div class="file-name">${esc(f.name)}</div><div class="file-meta">${allFiles.filter(x=>x.folderId===f.id).length} files</div></div>
-      <span class="badge badge-folder">Folder</span>
-      <div class="file-acts">
-        <button class="icon-btn" onclick="event.stopPropagation();showFolderMenu(event,'${f.id}')" title="Options">
-          <svg width="14" height="14" fill="none" viewBox="0 0 14 14"><circle cx="7" cy="3" r="1" fill="currentColor"/><circle cx="7" cy="7" r="1" fill="currentColor"/><circle cx="7" cy="11" r="1" fill="currentColor"/></svg>
-        </button>
-      </div>
-    </div>`).join(''):`<div style="font-size:13px;color:var(--text3);padding:8px 0">No folders yet — create one above</div>`;
-
-  // Attach folder row clicks
-  document.querySelectorAll('#dash-folders .file-row[data-folder-id]').forEach(el=>{
-    el.addEventListener('click',function(e){
-      if(e.target.closest('button'))return;
-      openFolder(this.dataset.folderId);
-    });
-  });
-
-  const dr=document.getElementById('dash-recent');
-  const recent=allFiles.slice(0,dashLimit);
-  if(!recent.length){dr.innerHTML=`<div class="empty-state"><svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="6" y="5" width="26" height="34" rx="4" stroke="var(--border2)" stroke-width="2"/><path d="M13 15h18M13 21h14M13 27h9" stroke="var(--border2)" stroke-width="2" stroke-linecap="round"/></svg><h3>No files yet</h3><p>Upload a PDF or PPTX to get started</p></div>`;return}
-  dr.innerHTML=recent.map((f,i)=>`
-    <div class="file-row" onclick="openFileById('${f.id}')" style="animation-delay:${i*.04}s" draggable="true" ondragstart="fileDragStart(event,'${f.id}')">
-      <div class="file-icon ${f.type}">${fIcon(f.type)}</div>
-      <div class="file-info"><div class="file-name">${esc(f.name)}</div><div class="file-meta">${f.type.toUpperCase()} · ${fmtDate(f.createdAt)}</div></div>
-      <button class="fav-icon icon-btn ${f.fav?'on':''}" onclick="event.stopPropagation();toggleFav('${f.id}')" style="font-size:15px;border:none" title="Favorite" aria-label="Favorite"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 2.5l1.7 3.5 3.8.55-2.75 2.68.65 3.77L8.5 11.2l-3.4 1.8.65-3.77L3 6.55l3.8-.55z"/></svg></button>
-      <span class="badge badge-${f.type}">${f.type.toUpperCase()}</span>
-      <div class="file-acts"><button class="icon-btn" onclick="event.stopPropagation();showCtxMenu(event,'${f.id}','file')" title="More"><svg width="14" height="14" fill="none" viewBox="0 0 14 14"><circle cx="7" cy="3" r="1" fill="currentColor"/><circle cx="7" cy="7" r="1" fill="currentColor"/><circle cx="7" cy="11" r="1" fill="currentColor"/></svg></button></div>
-    </div>`).join('');
-  if(allFiles.length>dashLimit)moreOnScroll(dr,()=>{const before=dashLimit;dashLimit+=8;renderDash();keepShown(document.getElementById('dash-recent'),before)});
+// How far into each document you are.
+let readProgress={},progressAsked=false;
+function loadProgress(then){
+  if(progressAsked||!uid())return;
+  progressAsked=true;
+  dbGet(`users/${uid()}/progress`).then(v=>{readProgress=v||{};then()}).catch(()=>{progressAsked=false});
 }
+const pagesOf=f=>readProgress[f.id]?.total||f.pages||0;
 
 // ═══ FILES PAGE ═══
+function starButton(on,label,run){
+  return FolioUI.el('button',{type:'button',class:'star'+(on?' on':''),title:label,'aria-label':label,'aria-pressed':String(!!on),onclick:e=>{e.stopPropagation();run()}},FolioUI.icon('star'));
+}
+function libraryCard(item,i){
+  const {el,icon,day,percent,plural,TYPE_NAMES,typeIcon}=FolioUI;
+  const folder=item._type==='folder',type=folder?'folder':item.type;
+  const menu=el('button',{type:'button',class:'dots',title:'Options','aria-label':'Options for '+item.name,onclick:e=>{e.stopPropagation();folder?showFolderMenu(e,item.id):showCtxMenu(e,item.id,'file')}},icon('dots'));
+  const inside=folder?allFiles.filter(f=>f.folderId===item.id).length:0;
+  const pages=folder?0:pagesOf(item);
+  const detail=[folder?plural(inside,'item'):pages?plural(pages,(FolioUI.UNITS[item.type]||'Page').toLowerCase()):'',day(item.createdAt)].filter(Boolean).join(' · ');
+  const read=folder?0:percent(readProgress[item.id]);
+  const bar=el('i');bar.style.width=read+'%';
+  const card=el('div',{class:folder?'folder-card':'file-card',tabindex:'0',draggable:folder?null:'true'},
+    el('div',{class:'lc-top'},icon(typeIcon(type)),el('span',{class:'chip'},TYPE_NAMES[type]||type),el('span',{class:'spacer'}),
+      el('div',{class:'lc-actions'},menu,starButton(item.fav,item.fav?'Remove from favorites':'Add to favorites',()=>folder?toggleFolderFav(item.id):toggleFav(item.id)))),
+    el('div',{class:'lc-name',title:item.name},item.name),
+    el('div',{class:'lc-meta'},el('span',{class:'m'},(TYPE_NAMES[type]||type).toUpperCase()+' · '),detail),
+    folder?el('div',{class:'lc-foot open'},'Open folder →'):el('div',{class:'lc-foot'},el('div',{class:'bar'},bar),el('span',{},read+'%')));
+  card.style.setProperty('--i',Math.min(i,12));
+  card.onclick=e=>{if(!e.target.closest('button'))folder?openFolder(item.id):openFileById(item.id)};
+  card.onkeydown=e=>{if(e.key==='Enter'&&e.target===card)card.click()};
+  if(folder){
+    card.ondragover=e=>{e.preventDefault();card.classList.add('drag-over')};
+    card.ondragleave=()=>card.classList.remove('drag-over');
+    card.ondrop=e=>{folderDrop(e,item.id);card.classList.remove('drag-over')};
+  }else{
+    card.ondragstart=e=>fileDragStart(e,item.id);
+    card.oncontextmenu=e=>{e.preventDefault();showCtxMenu(e,item.id,'file')};
+  }
+  return card;
+}
 function renderFiles(){
   if(curPage!=='files')return;
-  const search=document.getElementById('f-search').value.toLowerCase();
+  loadProgress(renderFiles);
+  const {el,plural}=FolioUI;
+  const search=document.getElementById('f-search').value.trim().toLowerCase();
   const filter=document.getElementById('f-filter').value;
   const sort=document.getElementById('f-sort').value;
-  const bc=document.getElementById('breadcrumb');
-  if(currentFolderId){
-    const folder=allFolders.find(f=>f.id===currentFolderId);
-    bc.innerHTML=`
-      <span style="cursor:pointer;color:var(--accent);font-weight:600" onclick="exitFolder()"><svg width="13" height="13" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 8.5H3M7.5 4L3 8.5 7.5 13"/></svg> All Files</span>
-      <svg width="12" height="12" fill="none" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" stroke="var(--text3)" stroke-width="1.3"/></svg>
-      <span style="color:var(--text2)">${esc(folder?.name||'Folder')}</span>`;
-  } else {
-    bc.innerHTML='';
-  }
-
+  const folder=currentFolderId?allFolders.find(f=>f.id===currentFolderId):null;
   const favView=filter==='fav'&&!currentFolderId;
-  if(curPage==='files'){
-    document.querySelector('#page-files h1').textContent=favView?'Favorites':'All Files';
-    document.getElementById('nav-favs').classList.toggle('active',favView);
-    document.querySelector('.nav-item[data-page="files"]').classList.toggle('active',!favView);
-  }
-  const grid=document.getElementById('files-grid');let items=[];
-  if(!currentFolderId&&(filter==='all'||filter==='folder'))allFolders.forEach(f=>{if(!search||f.name.toLowerCase().includes(search))items.push({...f,_type:'folder'})});
-  let files=allFiles.filter(f=>{if(currentFolderId)return f.folderId===currentFolderId;if(filter==='fav')return f.fav;if(filter==='pdf')return f.type==='pdf';if(filter==='docx')return f.type==='docx';if(filter==='pptx')return f.type==='pptx';if(filter==='epub')return f.type==='epub';return true});
-  if(search)files=files.filter(f=>f.name.toLowerCase().includes(search));
-  if(sort==='oldest')files.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
-  else if(sort==='name')files.sort((a,b)=>a.name.localeCompare(b.name));
-  items=[...items,...files];
-  const sig=[search,filter,sort,currentFolderId].join('|');if(sig!==filesSig){filesSig=sig;filesLimit=30}
-  if(!items.length&&favView&&!search){grid.innerHTML=`<div class="empty-state"><svg width="44" height="44" fill="none" viewBox="0 0 44 44"><path d="M22 6l5 10.5 11.5 1.6-8.4 8 2.1 11.4L22 32l-10.2 5.5 2.1-11.4-8.4-8L17 16.500z" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/></svg><h3>No favorites yet</h3><p>Click the star on a file, or use its menu, to keep it here.</p><button class="btn btn-ghost" onclick="showPage('files')">Browse all files</button></div>`;return}
-  if(!items.length){grid.innerHTML=`<div class="empty-state"><svg width="44" height="44" fill="none" viewBox="0 0 44 44"><rect x="6" y="5" width="26" height="34" rx="4" stroke="var(--border2)" stroke-width="2"/></svg><h3>${search?'No results':'No files'}</h3><p>${search?'Try different search':'Add files above'}</p></div>`;return}
-  const total=items.length;
-  grid.innerHTML=items.slice(0,filesLimit).map((item,i)=>{
-    if(item._type==='folder'){
-      // Use data attributes + event delegation to avoid onclick vs drag conflicts
-      return`<div class="folder-card" style="animation-delay:${i*.03}s"
-        data-folder-id="${item.id}"
-        ondragover="event.preventDefault();this.classList.add('drag-over')"
-        ondragleave="this.classList.remove('drag-over')"
-        ondrop="folderDrop(event,'${item.id}');this.classList.remove('drag-over')">
-        <svg width="28" height="28" fill="none" viewBox="0 0 28 28"><path d="M3 7a2 2 0 012-2h6l2 3h10a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" fill="${item.color}22" stroke="${item.color}" stroke-width="1.8"/></svg>
-        <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(item.name)}</div>
-          <div style="font-size:11px;color:var(--text3);margin-top:2px">${allFiles.filter(f=>f.folderId===item.id).length} files</div>
-        </div>
-        <button class="icon-btn" style="flex-shrink:0" onclick="event.stopPropagation();showFolderMenu(event,'${item.id}')" title="Options">
-          <svg width="14" height="14" fill="none" viewBox="0 0 14 14"><circle cx="7" cy="3" r="1" fill="currentColor"/><circle cx="7" cy="7" r="1" fill="currentColor"/><circle cx="7" cy="11" r="1" fill="currentColor"/></svg>
-        </button>
-      </div>`;
-    }
-    return`<div class="file-card" style="animation-delay:${i*.03}s" onclick="openFileById('${item.id}')" draggable="true" ondragstart="fileDragStart(event,'${item.id}')" oncontextmenu="event.preventDefault();showCtxMenu(event,'${item.id}','file')">
-      <div class="file-card-thumb">${fThumb(item.type)}<div class="file-card-fav fav-icon ${item.fav?'on':''}" onclick="event.stopPropagation();toggleFav('${item.id}')"><svg width="16" height="16" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 2.5l1.7 3.5 3.8.55-2.75 2.68.65 3.77L8.5 11.2l-3.4 1.8.65-3.77L3 6.55l3.8-.55z"/></svg></div></div>
-      <div class="file-card-info"><div class="file-card-name">${esc(item.name)}</div><div class="file-card-meta">${item.type.toUpperCase()} · ${fmtDate(item.createdAt)}</div><span class="badge badge-${item.type}" style="margin-top:5px">${item.type.toUpperCase()}</span></div>
-    </div>`;
-  }).join('');
-  if(total>filesLimit)moreOnScroll(grid,()=>{const before=filesLimit;filesLimit+=30;renderFiles();keepShown(document.getElementById('files-grid'),before)});
+  const title=favView?'Favorites':'All Files';
+  document.querySelector('#page-files h1').textContent=title;
+  document.getElementById('nav-favs').classList.toggle('active',favView);
+  document.querySelector('.nav-item[data-page="files"]').classList.toggle('active',!favView);
+  document.getElementById('pg-sub').textContent=plural(allFiles.length,'document')+' · '+plural(allFolders.length,'folder');
+  document.getElementById('breadcrumb').replaceChildren(el('button',{type:'button',onclick:()=>{document.getElementById('f-filter').value='all';exitFolder()}},'Library'),el('span',{},'/'),el('span',{},currentFolderId?folder?.name||'Folder':title));
 
-  // Attach folder click via delegation (avoids drag/button conflicts)
-  document.querySelectorAll('.folder-card[data-folder-id]').forEach(el=>{
-    el.addEventListener('click',function(e){
-      if(e.target.closest('button'))return; // don't open if clicking options btn
-      openFolder(this.dataset.folderId);
-    });
+  const grid=document.getElementById('files-grid');
+  const folders=!currentFolderId&&['all','folder','fav'].includes(filter)?allFolders.filter(f=>filter!=='fav'||f.fav).map(f=>({...f,_type:'folder'})):[];
+  const files=filter==='folder'?[]:allFiles.filter(f=>{
+    if(currentFolderId&&f.folderId!==currentFolderId)return false;
+    if(filter==='fav')return f.fav;
+    return filter==='all'||f.type===filter;
   });
+  const items=[...folders,...files].filter(x=>!search||x.name.toLowerCase().includes(search));
+  if(sort==='oldest')items.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+  else if(sort==='name')items.sort((a,b)=>a.name.localeCompare(b.name));
+  else items.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  document.getElementById('item-count').textContent=plural(items.length,'item');
+  const sig=[search,filter,sort,currentFolderId].join('|');
+  if(sig!==filesSig){filesSig=sig;filesLimit=30}
+  if(!items.length){
+    const [head,text]=search?['No results','Try a different search.']:favView?['No favorites yet','Tap the star on a file or folder to keep it here.']:currentFolderId?['This folder is empty','Add a file here, or drag one onto the folder.']:['No files yet','Add a PDF, PPTX, Word document or EPUB to get started.'];
+    grid.replaceChildren(el('div',{class:'empty-state'},el('h3',{},head),el('p',{},text)));
+    return;
+  }
+  const drawn=grid.querySelectorAll('.file-card,.folder-card').length;
+  grid.replaceChildren(...items.slice(0,filesLimit).map(libraryCard));
+  // A redraw for new data shouldn't replay the entrance.
+  if(drawn&&grid.dataset.sig===sig)keepShown(grid,drawn);
+  grid.dataset.sig=sig;
+  if(items.length>filesLimit)moreOnScroll(grid,()=>{filesLimit+=30;renderFiles()});
 }
 function exitFolder(){
   history.replaceState(null,'','files.html');
   currentFolderId=null;
   renderFiles();
-  // Clear nav highlight
-  document.querySelectorAll('.nav-folder-item').forEach(el=>{el.style.background='';el.style.color=''});
 }
-function showFavs(){if(curPage!=='files'){location.href='files.html?view=favorites';return}history.replaceState(null,'','files.html?view=favorites');closeMobileNav();currentFolderId=null;document.getElementById('f-filter').value='fav';document.getElementById('f-search').value='';renderFiles()}
+function showFavs(){if(curPage!=='files'){location.href='files.html?view=favorites';return}history.replaceState(null,'','files.html?view=favorites');currentFolderId=null;document.getElementById('f-filter').value='fav';document.getElementById('f-search').value='';renderFiles()}
 async function toggleFav(id){const f=allFiles.find(x=>x.id===id);if(!f)return;await dbSet(`users/${uid()}/files/${id}/fav`,!f.fav);toast(!f.fav?'Added to favorites':'Removed from favorites')}
+async function toggleFolderFav(id){const f=allFolders.find(x=>x.id===id);if(!f)return;await dbSet(`users/${uid()}/folders/${id}/fav`,!f.fav);toast(!f.fav?'Added to favorites':'Removed from favorites')}
 
 // Drag & Drop
 function fileDragStart(e,id){dragFileId=id;e.dataTransfer.setData('text/plain',id);setTimeout(()=>e.target.closest('.file-card,.file-row')?.classList.add('dragging-file'),0)}
@@ -446,14 +407,45 @@ async function ctxAction(act){
 }
 
 // History
-async function addHistory(fid,fname,ftype){await dbPush(`users/${uid()}/history`,{fileId:fid,fileName:fname,fileType:ftype,ts:Date.now()})}
+async function addHistory(fid,fname,ftype,action){await dbPush(`users/${uid()}/history`,{fileId:fid,fileName:fname,fileType:ftype,ts:Date.now(),...(action?{action}:{})})}
+// One line per document per day, newest first.
+function historyRows(data){
+  const rows=new Map();
+  for(const [key,v] of Object.entries(data).sort((a,b)=>b[1].ts-a[1].ts)){
+    const id=new Date(v.ts).toDateString()+'|'+v.fileId;
+    rows.has(id)?rows.get(id).keys.push(key):rows.set(id,{...v,keys:[key]});
+  }
+  return [...rows.values()].slice(0,80);
+}
 async function renderHistory(){
   if(curPage!=='history')return;
-  const data=await dbGet(`users/${uid()}/history`)||{};const items=Object.values(data).sort((a,b)=>b.ts-a.ts).slice(0,80);
+  loadProgress(renderHistory);
+  const {el,icon,day,percent,plural,typeIcon,UNITS}=FolioUI;
+  const items=historyRows(await dbGet(`users/${uid()}/history`)||{});
   const c=document.getElementById('history-content');
-  if(!items.length){c.innerHTML=`<div class="empty-state"><svg width="44" height="44" fill="none" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" stroke="var(--border2)" stroke-width="2"/><path d="M22 13v9l6 4" stroke="var(--border2)" stroke-width="2" stroke-linecap="round"/></svg><h3>No history</h3><p>Files you open appear here</p></div>`;return}
-  const groups={};items.forEach(i=>{const k=new Date(i.ts).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});if(!groups[k])groups[k]=[];groups[k].push(i)});
-  c.innerHTML=Object.entries(groups).map(([d,its])=>`<div class="history-group"><div class="history-date">${d}</div>${its.map(i=>`<div class="history-row" onclick="openFileById('${i.fileId}')"><div class="file-icon ${i.fileType}" style="width:30px;height:30px;flex-shrink:0">${fIcon(i.fileType,14)}</div><div style="flex:1"><div style="font-size:13px;color:var(--text)">${esc(i.fileName)}</div><div style="font-size:11px;color:var(--text3)">${i.fileType?.toUpperCase()}</div></div><div class="history-time">${new Date(i.ts).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</div></div>`).join('')}</div>`).join('');
+  document.getElementById('pg-sub').textContent=plural(items.length,'recent session');
+  if(!items.length){c.replaceChildren(el('div',{class:'empty-state'},el('h3',{},'No history'),el('p',{},'Files you open appear here.')));return}
+  const groups=new Map();
+  items.forEach(i=>{const k=day(i.ts);groups.has(k)?groups.get(k).push(i):groups.set(k,[i])});
+  let n=0;
+  c.replaceChildren(...[...groups].map(([label,rows])=>el('section',{class:'history-group'},el('h2',{class:'history-date'},label),rows.map(i=>{
+    const file=allFiles.find(f=>f.id===i.fileId),at=readProgress[i.fileId],read=percent(at);
+    const unit=UNITS[i.fileType]||'Page',total=at?.total||file?.pages;
+    const detail=!file?'No longer in your library':i.action==='added'?['Added to library',total?plural(total,unit.toLowerCase()):''].filter(Boolean).join(' · '):read>=100?`Finished reading · ${at.page} of ${at.total}`:at?.total?`At ${unit.toLowerCase()} ${at.page} of ${at.total} · ${read}% read`:'Opened';
+    const open=()=>file?openFileById(i.fileId):toast('That file was deleted');
+    const row=el('div',{class:'history-row'},el('span',{class:'hico'},icon(typeIcon(i.fileType))),
+      el('div',{class:'hmain'},el('strong',{},i.fileName),el('span',{},detail)),
+      el('span',{class:'mono'},new Date(i.ts).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})),
+      file?el('button',{type:'button',class:'btn btn-ghost'},read>0&&read<100?'Resume':'Open'):null,
+      el('button',{type:'button',class:'dots',title:'Remove from history','aria-label':'Remove from history',onclick:async e=>{
+        e.stopPropagation();
+        await Promise.all(i.keys.map(k=>dbDel(`users/${uid()}/history/${k}`)));
+        renderHistory();
+      }},icon('x')));
+    row.style.setProperty('--i',Math.min(n++,12));
+    row.onclick=e=>{if(!e.target.closest('.dots'))open()};
+    return row;
+  }))));
 }
 async function clearHistory(){if(!confirm('Clear all history?'))return;await dbDel(`users/${uid()}/history`);renderHistory();toast('History cleared')}
 
@@ -2372,13 +2364,12 @@ function hideShortcuts(){document.getElementById('shortcuts-panel').classList.re
 // ONBOARDING TOUR
 // ═══════════════════════════════════════════════════
 const TOUR_STEPS=[
-  {selector:'#nav',title:'Your Library',body:'The sidebar holds all your files, folders, notes, and history. Click items to navigate.',pos:'right'},
-  {selector:'#page-dashboard',title:'Dashboard',body:'See your recent files, folders, and storage usage at a glance.',pos:'center'},
-  {selector:'#s-bar',title:'Cloud Storage',body:'Files are stored securely in the cloud. Upload PDFs and presentations here.',pos:'center'},
-  {selector:'.nav-item[onclick*="openUpload"]',title:'Add Files',body:'Upload PDFs or PPTX presentations. Large files are chunked automatically.',pos:'right'},
+  {selector:'#nav',title:'Your Library',body:'The sidebar takes you to your files, history, study tools and notes.',pos:'right'},
+  {selector:'#page-dashboard',title:'Dashboard',body:'Pick up where you left off, start a focus session and see your recent files.',pos:'center'},
+  {selector:'#page-dashboard .actions',title:'Add and find',body:'Add a PDF, PPTX, Word document or EPUB, or search your library with Ctrl+K.',pos:'center'},
   {selector:'#viewer .vbar',title:'Viewer Toolbar',body:'When you open a file you get zoom, themes, fullscreen, comparison, and extraction tools.',pos:'center'},
-  {selector:'#vsidebar .stabs',title:'Sidebar Tabs',body:'Search text, browse page thumbnails, annotate, read aloud with TTS, manage bookmarks, and translate.',pos:'right'},
-  {selector:'#mobile-bottom-nav',title:'Mobile Navigation',body:'On your phone, the bottom bar keeps navigation always accessible.',pos:'top'},
+  {selector:'#vsidebar .stabs',title:'Sidebar Tabs',body:'Search text, browse page thumbnails, annotate, read aloud, manage bookmarks, and translate.',pos:'right'},
+  {selector:'#mobile-bottom-nav',title:'Mobile Navigation',body:'On your phone, the bottom bar keeps navigation close.',pos:'top'},
 ];
 let tourStep=0;
 // Shown once per account, and counted as seen as soon as it appears, so leaving halfway doesn't bring it back.
@@ -2491,7 +2482,6 @@ document.addEventListener('keydown',e=>{
 function checkMobile(){
   const isMob=window.innerWidth<=768;
   const viewerOpen=document.getElementById('viewer').classList.contains('open');
-  document.getElementById('mobile-bar').style.display=isMob?'flex':'none';
   document.getElementById('mobile-bottom-nav').style.display=(isMob&&!viewerOpen)?'flex':'none';
 }
 window.addEventListener('resize',()=>{checkMobile();if(document.getElementById('zoom-sel').value==='fit'&&pdfDoc)setScaleFit()});
@@ -2507,17 +2497,6 @@ document.addEventListener('click',e=>{
   if(nm&&nm.classList.contains('open')&&e.target===nm)nm.classList.remove('open');
 
 });
-
-// ═══ MOBILE BOTTOM NAV ═══
-function mobNav(page){
-  if(page==='notes'){
-    openNotes();
-    // Update active state - notes isn't a full page so just highlight
-    document.querySelectorAll('.mob-nav-item').forEach(el=>el.classList.toggle('active',el.dataset.page==='notes'));
-    return;
-  }
-  showPage(page);
-}
 
 // ═══ TEXT HIGHLIGHT on PDF text layer ═══
 // Users can select text in the transparent text layer and hit a button to save as quote/highlight

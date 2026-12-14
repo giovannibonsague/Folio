@@ -109,7 +109,7 @@ loadData = (...args) => {
     if (arrived || !files) return;
     allFiles = Object.entries(files).map(([key, f]) => ({ id: key, ...f })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     allFolders = Object.entries(folders || {}).map(([key, f]) => ({ id: key, ...f }));
-    renderDash(); renderNavFolders();
+    renderDash(); updateCounts();
     if (curPage === 'files') renderFiles();
     toast("You're offline. Showing your saved library.");
   }, navigator.onLine ? 6000 : 300);

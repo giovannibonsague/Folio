@@ -10,21 +10,24 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Fabliau — Review</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0d0d10">
+<meta name="theme-color" content="#131316">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Source+Sans+3:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/ai.css">
 <link rel="stylesheet" href="css/tools.css">
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body data-page="review">
 <div id="main">
-  <div id="page-review" class="page active">
-    <div class="topbar"><h1>Review</h1></div>
-    <div class="dash-scroll"><div id="review-page" class="study"></div></div>
+<div id="page-review" class="page active">
+    <header class="topbar">
+      <div class="crumb"><a class="wordmark" href="index.html">Fabliau</a><span class="slash m" aria-hidden="true">/</span><h1>Review</h1><span class="slash d" aria-hidden="true">/</span><span class="sub" id="pg-sub">Spaced repetition from your highlights</span></div>
+      <div class="actions"><span class="pill accent" id="due-pill" hidden></span></div>
+    </header>
+    <div class="dash-scroll"><div class="column narrow" id="review-page"></div></div>
   </div>
-
 </div>
 
 <!-- BOOT: shown until Firebase reports whether someone is signed in -->
@@ -44,6 +47,7 @@ window._bootTimer=setTimeout(()=>{
 <script src="js/shared.js"></script>
 <script type="module" src="js/session.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="js/ui.js"></script>
 <script src="js/app.js"></script>
 <script src="js/ai-config.js"></script>
 <script src="js/files.js"></script>

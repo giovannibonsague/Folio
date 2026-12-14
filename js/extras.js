@@ -1,5 +1,5 @@
 /* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
-// Study streak, search inside documents, and reading the text of scanned pages.
+// Study streak and daily goal, search inside documents, and reading the text of scanned pages.
 (() => {
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -29,28 +29,6 @@ function add(amount = 1) {
   return queue;
 }
 const goal = async () => (await dbGet(`users/${uid()}/profile/goal`)) || GOAL;
-const FLAME = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.6 3.4-1.4 5-3 6.8C7.4 11 6 12.700 6 15.200a6 6 0 0012 0c0-2.3-1-4.200-2.4-5.7-.2 1.500-.9 2.4-2 2.900.6-3.600-.3-7.200-1.600-9.900z"/><path d="M12 21a2.8 2.8 0 01-2.800-2.800c0-1.700 1.500-2.700 2.800-4.200 1.300 1.500 2.800 2.500 2.800 4.200A2.8 2.8 0 0112 21z"/></svg>';
-async function drawStreak() {
-  if (curPage !== 'dashboard' || !uid()) return;
-  await queue;
-  const [days, target] = await Promise.all([dbGet(`users/${uid()}/profile/study`), goal()]);
-  const count = streakOf(days || {}), today = (days || {})[dayKey(new Date())] || 0;
-  let box = $('streak');
-  if (!box) { box = el('section', { id: 'streak' }); document.querySelector('#page-dashboard .stat-row').before(box); }
-  const icon = el('span', { class: 'streak-icon' + (today ? ' lit' : '') });
-  icon.innerHTML = FLAME;
-  const bar = el('i'); bar.style.width = Math.min(100, today / target * 100) + '%';
-  box.replaceChildren(icon,
-    el('div', { class: 'streak-text' },
-      el('strong', {}, count ? `${count} day streak` : 'Start a streak today'),
-      el('span', {}, today >= target ? `Daily goal reached (${today} of ${target})` : `${today} of ${target} pages or cards today`),
-      el('div', { class: 'cont-bar' }, bar)));
-}
-const basicDash = renderDash;
-let timer;
-renderDash = () => { basicDash(); clearTimeout(timer); timer = setTimeout(() => drawStreak().catch(() => {}), 300); };
-const basicClose = closeViewer;
-closeViewer = () => { basicClose(); setTimeout(() => drawStreak().catch(() => {}), 400); };
 
 // ── Text kept on this device for library search ──
 // Built from documents as they are opened, so searching never downloads anything.
@@ -114,7 +92,6 @@ async function searchLibrary() {
 }
 if ($('f-search')) {
   let wait;
-  $('f-search').placeholder = 'Search names and text…';
   $('f-search').addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(searchLibrary, 250); });
 }
 
@@ -224,7 +201,7 @@ showSelectionToolbar = sel => {
 const closeWithDefine = closeViewer;
 closeViewer = () => { closeDefine(); closeWithDefine(); };
 
-// ── Progress on each file ──
+// ── Time left in a document ──
 // Time left comes from the words still ahead when the text is on this device, otherwise from the page count.
 function timeLeft(type, at, pages) {
   if (at.page >= at.total) return 'Finished';
@@ -234,27 +211,5 @@ function timeLeft(type, at, pages) {
   if (!minutes) return '';
   return minutes < 60 ? `about ${minutes} min left` : `about ${Math.round(minutes / 60)} hr left`;
 }
-let progress = null;
-async function drawProgress() {
-  if (curPage !== 'files' || !uid()) return;
-  progress ||= dbGet(`users/${uid()}/progress`).catch(() => { progress = null; });
-  const all = (await progress) || {};
-  for (const card of document.querySelectorAll('#files-grid .file-card')) {
-    const id = /openFileById\('([^']+)'\)/.exec(card.getAttribute('onclick') || '')?.[1];
-    const at = all[id], file = allFiles.find(f => f.id === id);
-    if (!file || !at || !(at.total > 1)) continue;
-    const left = timeLeft(file.type, at, await local()?.get('text/' + id));
-    if (!card.isConnected || card.querySelector('.file-progress')) continue;
-    const percent = Math.min(100, Math.round(at.page / at.total * 100));
-    const bar = el('i'); bar.style.width = percent + '%';
-    card.querySelector('.file-card-info').append(el('div', { class: 'file-progress' },
-      el('div', { class: 'cont-bar' }, bar), el('span', {}, percent + '%' + (left ? ' · ' + left : ''))));
-  }
-}
-const basicFiles = renderFiles;
-renderFiles = () => { basicFiles(); drawProgress().catch(() => {}); };
-const closeWithProgress = closeViewer;
-closeViewer = () => { closeWithProgress(); progress = null; if (curPage === 'files') setTimeout(renderFiles, 600); };
-
-window.FolioExtras = { add, goal, streakOf, matches, timeLeft, wordOf, GOAL };
+window.FolioExtras = { add, goal, streakOf, dayKey, matches, timeLeft, wordOf, GOAL };
 })();
