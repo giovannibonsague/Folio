@@ -1,5 +1,5 @@
 /* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
-// Study streak and daily goal, search inside documents, and reading the text of scanned pages.
+// Daily goal, search inside documents, and reading the text of scanned pages.
 (() => {
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -9,17 +9,10 @@ const el = (tag, props = {}, ...kids) => {
   return node;
 };
 
-// ── Study streak and daily goal ──
+// ── Daily goal ──
 // One small number per day under profile/study: pages read plus cards answered.
 const GOAL = 10;
 const dayKey = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-');
-function streakOf(days, now = new Date()) {
-  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-  if (!days[dayKey(date)]) date.setDate(date.getDate() - 1); // today isn't over yet
-  let count = 0;
-  while (days[dayKey(date)]) { count++; date.setDate(date.getDate() - 1); }
-  return count;
-}
 let queue = Promise.resolve();
 function add(amount = 1) {
   const user = uid();
@@ -211,5 +204,5 @@ function timeLeft(type, at, pages) {
   if (!minutes) return '';
   return minutes < 60 ? `about ${minutes} min left` : `about ${Math.round(minutes / 60)} hr left`;
 }
-window.FolioExtras = { add, goal, streakOf, dayKey, matches, timeLeft, wordOf, GOAL };
+window.FolioExtras = { add, goal, dayKey, matches, timeLeft, wordOf, GOAL };
 })();

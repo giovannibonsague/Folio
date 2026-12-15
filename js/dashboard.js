@@ -50,10 +50,9 @@ window.addEventListener('folio-focus', drawClock);
 
 function goalCell() {
   const today = data.days[FolioExtras.dayKey(new Date())] || 0;
-  const streak = FolioExtras.streakOf(data.days);
   const filled = Math.floor(Math.min(1, today / data.goal) * 10);
   return el('div', { class: 'goal' },
-    el('div', { class: 'goal-head' }, eyebrow(streak > 1 ? `Daily goal · ${streak} day streak` : 'Daily goal'), el('span', { class: 'mono', title: 'Pages read and cards answered today' }, `${today} / ${data.goal} pages`)),
+    el('div', { class: 'goal-head' }, eyebrow('Daily goal'), el('span', { class: 'mono', title: 'Pages read and cards answered today' }, `${today} / ${data.goal} pages`)),
     el('div', { class: 'segments', role: 'progressbar', 'aria-valuenow': today, 'aria-valuemax': data.goal }, Array.from({ length: 10 }, (_, i) => el('i', { class: i < filled ? 'on' : null }))));
 }
 
