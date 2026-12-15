@@ -2519,20 +2519,30 @@ function showSelectionToolbar(sel){
   let tb=document.getElementById('sel-toolbar');
   if(!tb){
     tb=document.createElement('div');tb.id='sel-toolbar';
-    tb.style.cssText='position:fixed;background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:6px 8px;display:flex;gap:6px;z-index:9999;box-shadow:var(--shadow-lg);animation:popIn .2s ease';
+    tb.className='sel-pill';
+    const ic=d=>`<svg width="14" height="14" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     tb.innerHTML=`
-      <button onclick="doTextHighlight()" style="background:rgba(255,220,50,.2);border:1px solid rgba(255,220,50,.5);color:#ffd632;border-radius:6px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer">Highlight</button>
-      <button onclick="saveAsQuote()" style="background:var(--accent3);border:1px solid var(--accent);color:var(--accent);border-radius:6px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer">Quote</button>
-      <button onclick="addToNotes()" style="background:var(--bg3);border:1px solid var(--border2);color:var(--text2);border-radius:6px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer">Note</button>
-      <button onclick="dismissSelToolbar()" style="background:none;border:none;color:var(--text3);cursor:pointer;padding:4px;font-size:16px" aria-label="Remove"><svg width="13" height="13" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l9 9M13 4l-9 9"/></svg></button>`;
+      <button onclick="doTextHighlight()" class="sp-hl">${ic('<path d="M10.5 2.5l4 4-6.5 6.5H4v-4zM3 15h11"/>')}Highlight</button>
+      <button onclick="addToNotes()">${ic('<path d="M3 3h11v8H8l-3.5 3V11H3z"/>')}Add note</button>
+      <button onclick="saveAsQuote()">${ic('<path d="M3 7.5C3 5 4.5 3.5 7 3.5M3 7.5v4h4v-4zM10 7.5c0-2.5 1.5-4 4-4M10 7.5v4h4v-4z"/>')}Quote</button>
+      <button onclick="listenToSelection()">${ic('<path d="M2.5 6.5h2.5L9 3v11l-4-3.5H2.5zM11.5 6a3.5 3.5 0 010 5M13.5 4a6.5 6.5 0 010 9"/>')}Listen</button>
+      <button onclick="dismissSelToolbar()" class="sp-x" aria-label="Remove"><svg width="13" height="13" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l9 9M13 4l-9 9"/></svg></button>`;
     document.body.appendChild(tb);
   }
   // Position near selection
   const range=sel.getRangeAt(0);
   const rect=range.getBoundingClientRect();
-  const x=Math.min(rect.left+rect.width/2-80, window.innerWidth-200);
+  const x=Math.max(8,Math.min(rect.left+rect.width/2-150, window.innerWidth-320));
   const y=Math.max(rect.top-52,8);
   tb.style.left=x+'px';tb.style.top=y+'px';tb.style.display='flex';
+}
+function listenToSelection(){
+  const text=window.getSelection()?.toString()||selectedTextRange||'';
+  if(!text.trim()){toast('Select some text first');return}
+  initTTSPanel();
+  const r=document.getElementById('tts-scope-sel');if(r)r.checked=true;
+  ttsPlay();
+  const tb=document.getElementById('sel-toolbar');if(tb)tb.style.display='none';
 }
 function dismissSelToolbar(){
   const tb=document.getElementById('sel-toolbar');
