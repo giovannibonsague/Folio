@@ -8,7 +8,7 @@ document.getElementById('settings-rest').innerHTML = `
 <section class="block">
   <div class="block-head ruled"><h2 class="eyebrow">Study</h2></div>
   <div class="set-row"><div><strong>Daily goal</strong><span class="muted">Pages read and cards answered</span></div>${segment('goal', 'Daily goal', [5, 10, 20, 30, 50, 100].map(n => [n, n]))}</div>
-  <div class="set-row"><div><strong>Focus session</strong><span class="muted">Timer block length · <b id="focus-len">25 min</b></span></div>${segment('focus', 'Focus session length', [[25, '25m'], [45, '45m'], [60, '60m'], ['custom', 'Custom']])}</div>
+  <div class="set-row"><div><strong>Focus session</strong><span class="muted">Timer block length · <b id="focus-len">25 min</b></span></div><input type="range" class="slider" id="focus" min="5" max="180" step="5" value="25" aria-label="Focus session length in minutes"></div>
   ${toggle('resume', 'Auto-resume page', 'Open documents where you left off')}
   ${toggle('alerts', 'Exam pacing alerts', 'A reminder the first time you open Fabliau each day before an exam')}
 </section>
@@ -68,7 +68,9 @@ $('del-form').onsubmit = async e => {
 const pick = (id, value) => $(id).querySelectorAll('button').forEach(b => { const on = b.dataset.v === String(value); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 const flip = (id, on) => $(id).setAttribute('aria-checked', on);
 function showFocus(minutes) {
-  pick('focus', [25, 45, 60].includes(minutes) ? minutes : 'custom');
+  const slider = $('focus');
+  slider.value = minutes;
+  slider.style.setProperty('--fill', (slider.value - slider.min) / (slider.max - slider.min) * 100 + '%');
   $('focus-len').textContent = minutes + ' min';
 }
 async function loadStudy() {
@@ -85,18 +87,8 @@ $('goal').onclick = e => {
   pick('goal', value);
   keep(() => dbSet(`users/${uid()}/profile/goal`, +value), 'Daily goal saved');
 };
-$('focus').onclick = e => {
-  let value = e.target.dataset.v;
-  if (!value) return;
-  if (value === 'custom') {
-    value = prompt('Focus block length in minutes (1 to 180)', FolioMore.prefs().focus || 25);
-    if (value === null) return;
-  }
-  const minutes = Math.round(+value);
-  if (!(minutes >= 1 && minutes <= 180)) return toast('Choose between 1 and 180 minutes');
-  showFocus(minutes);
-  keep(() => FolioMore.setPref('focus', minutes), 'Focus length saved');
-};
+$('focus').oninput = e => showFocus(+e.target.value); // the label follows the thumb
+$('focus').onchange = e => keep(() => FolioMore.setPref('focus', +e.target.value), 'Focus length saved');
 $('resume').onclick = () => {
   const on = $('resume').getAttribute('aria-checked') !== 'true';
   flip('resume', on);

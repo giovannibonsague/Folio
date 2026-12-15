@@ -6,8 +6,8 @@ const TIERS={
     features:['40 MB storage','PDF, PowerPoint, Word and EPUB reading','Highlighting, notes and spaced review','Read aloud','Folders and favorites','3 flashcard decks','5 AI actions a month']},
   pro:{name:'Pro',badge:'Best for students',tag:'AI help for your coursework',price:{m:'$4',y:'$25'},per:{m:'per month',y:'per year (about $2 a month)'},storage:'1 GB',ai:'100',decks:'Unlimited',
     features:['1 GB storage','Everything in Free','Unlimited flashcard decks','100 AI actions a month','Chat with your documents, with page citations','Export notes and flashcards','Compare documents and extract pages']},
-  ultra:{name:'Ultra',badge:'Heavy libraries',tag:'For heavy libraries',price:{m:'$9',y:'$70'},per:{m:'per month',y:'per year (about $6 a month)'},storage:'5 GB',ai:'500',decks:'Unlimited',
-    features:['5 GB storage','Everything in Pro','500 AI actions a month','Chat searches more of the document per question','Import whole folders']},
+  ultra:{name:'Ultra',badge:'Heavy libraries',tag:'For heavy libraries',price:{m:'$9',y:'$70'},per:{m:'per month',y:'per year (about $6 a month)'},storage:'5 GB',ai:'200',decks:'Unlimited',
+    features:['5 GB storage','Everything in Pro','200 AI actions a month','Chat searches more of the document per question','Import whole folders']},
 };
 let user=null,ready=false,tier='pro',period='m';
 const $=id=>document.getElementById(id);

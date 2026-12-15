@@ -35,7 +35,7 @@ test('ultra at cap gets 429; per-minute limit gets 429', async () => {
   const s = await setup();
   await s.setTier('alice', 'ultra'); s.clearRate();
   await s.call('/api/ai/study', ask('generate_quiz'));
-  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=500');
+  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=200');
   const r = await s.call('/api/ai/study', ask('generate_quiz'));
   assert.equal(r.status, 429); assert.equal(r.body.error, 'quota_exceeded');
   for (let i = 0; i < 12; i++) await s.call('/api/ai/study', ask('generate_quiz'));
