@@ -56,9 +56,9 @@ kbd{font:500 10px var(--mono);color:var(--text2)}
 
 /* ── PAGE FRAME ── */
 .dash-scroll,.files-scroll,.history-scroll,.acct-scroll{padding:24px 32px 56px}
-.column{width:100%;max-width:960px;display:flex;flex-direction:column;gap:32px}
-.column.wide{max-width:1088px;gap:12px}
-.column.narrow{max-width:832px;gap:24px}
+.column{width:100%;display:flex;flex-direction:column;gap:32px}
+.column.wide{gap:12px}
+.column.narrow{gap:24px}
 .block{display:flex;flex-direction:column;gap:12px;min-width:0}
 .block-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .block-head.ruled{border-bottom:1px solid var(--border);padding-bottom:8px}
@@ -150,7 +150,7 @@ kbd{font:500 10px var(--mono);color:var(--text2)}
 .lc-foot.open{color:var(--primary-text)}
 
 /* ── HISTORY ── */
-#history-content{gap:0;max-width:832px}
+#history-content{gap:0}
 .history-group{margin-bottom:32px}
 .history-date{margin:0;padding-bottom:10px;font:700 11px var(--sans);letter-spacing:.6px;color:var(--text2)}
 .history-row{gap:16px;padding:14px 0;border-radius:0;border-bottom:1px solid var(--border);animation:rise .42s var(--ease) both}
@@ -162,7 +162,7 @@ kbd{font:500 10px var(--mono);color:var(--text2)}
 .hmain span{display:block;font-size:13px;color:var(--text2);margin-top:2px}
 
 /* ── HIGHLIGHTS ── */
-#hl-page{max-width:832px;gap:16px}
+#hl-page{gap:16px}
 #hl-page .search-box{flex:none;max-width:448px;height:37px}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .fchip{height:26px;padding:0 13px;border-radius:40px;border:1px solid var(--border);background:var(--bg2);font:600 12px var(--sans);color:var(--text2);cursor:pointer;white-space:nowrap;transition:background .2s,border-color .2s,color .2s}
@@ -211,7 +211,7 @@ kbd{font:500 10px var(--mono);color:var(--text2)}
 .menu button:hover{background:var(--bg4)}
 
 /* ── AI STUDY ── */
-#ai-page{max-width:832px;gap:24px}
+#ai-page{gap:24px}
 .ai-source{display:flex;align-items:center;gap:12px;padding:16px;border-radius:var(--r16);flex-wrap:wrap}
 .ai-source label{font:700 11px var(--sans);text-transform:uppercase;letter-spacing:.6px;color:var(--text2)}
 #main .ai-source .sel{width:285px;max-width:100%;background-color:var(--bg)}
@@ -242,7 +242,7 @@ kbd{font:500 10px var(--mono);color:var(--text2)}
 .ai-saved{display:flex;flex-direction:column;gap:8px}
 
 /* ── SETTINGS ── */
-#page-account .column{max-width:832px}
+#page-account .column{max-width:none}
 #settings-rest{display:flex;flex-direction:column;gap:32px}
 .profile{padding:24px}
 .who-row{display:flex;align-items:center;gap:16px;padding-bottom:24px;border-bottom:1px solid var(--border);margin-bottom:16px}
