@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<!-- © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. -->
+<html lang="en">
+<head>
+<script>/* Fabliau moved to fabliau.app */if(location.hostname.endsWith('github.io'))location.replace('https://fabliau.app'+location.pathname.replace(/^\/Folio/i,'')+location.search+location.hash);</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Fabliau — Notes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#131316">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/ai.css">
+<link rel="stylesheet" href="css/tools.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-page="notes">
+<div id="main">
+<div id="page-notes" class="page active">
+    <header class="topbar">
+      <div class="crumb"><a class="wordmark" href="index.html">Fabliau</a><span class="slash m" aria-hidden="true">/</span><h1>Notes &amp; Quotes</h1><span class="slash d" aria-hidden="true">/</span><span class="sub" id="pg-sub"></span></div>
+      <div class="actions"><button type="button" class="btn btn-primary" id="np-new"><span data-ico="plus"></span>New Note</button></div>
+    </header>
+    <div id="notes-page">
+      <section class="np-index" aria-label="Saved notes">
+        <div class="np-find"><label class="search-box"><span data-ico="search"></span><input type="text" id="np-search" placeholder="Search notes &amp; quotes…" aria-label="Search notes and quotes"></label></div>
+        <ul id="np-list"></ul>
+      </section>
+      <section class="np-editor" aria-label="Note editor">
+        <p class="np-pick" id="np-pick" hidden>Select a note, or make a new one.</p>
+        <div id="np-form" hidden>
+          <button type="button" class="link np-back" id="np-back">← All notes</button>
+          <div class="np-head">
+            <input type="text" id="np-title" placeholder="Title (optional)" aria-label="Title">
+            <label class="np-link"><span class="eyebrow">Linked to</span><select class="sel" id="np-doc" aria-label="Linked document"></select></label>
+          </div>
+          <blockquote id="np-quote" hidden><p id="np-quote-text"></p><footer class="mono" id="np-quote-loc"></footer></blockquote>
+          <textarea id="np-body" placeholder="Write a note, or select text in a PDF and click 'Note' to add it here…" aria-label="Note"></textarea>
+          <div class="np-foot">
+            <div><span class="mono" id="np-words">0 words</span><span id="np-status" role="status"></span></div>
+            <div><button type="button" class="btn btn-ghost" id="np-delete">Delete</button><button type="button" class="btn btn-primary" id="np-save">Save Note</button></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- BOOT: shown until Firebase reports whether someone is signed in -->
+<div id="boot-screen" role="status" aria-live="polite">
+  <div class="auth-logo">Fabliau</div>
+  <div class="spinner" id="boot-spinner" style="width:32px;height:32px"></div>
+  <p id="boot-msg">Checking your sign-in…</p>
+  <button class="btn btn-ghost" id="boot-retry" style="display:none" onclick="location.reload()">Try again</button>
+</div>
+<script>
+window._bootTimer=setTimeout(()=>{
+  document.getElementById('boot-msg').textContent='This is taking longer than usual. Check your connection.';
+  document.getElementById('boot-retry').style.display='';
+},10000);
+// Already signed in: no loading screen between pages.
+try{if(localStorage.getItem('fabliau_session'))document.getElementById('boot-screen').style.display='none'}catch(e){}
+</script>
+
+<script src="js/shared.js"></script>
+<script type="module" src="js/session.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+<script src="js/ai-config.js"></script>
+<script src="js/files.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/picker.js"></script>
+<script src="js/reader.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/epub.js"></script>
+<script src="js/offline.js"></script>
+<script src="js/study.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/more.js"></script>
+<script src="js/ai-text.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/notes.js"></script>
+</body>
+</html>
