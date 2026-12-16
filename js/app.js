@@ -1546,7 +1546,7 @@ let toastT;function toast(m){const el=document.getElementById('toast');el.textCo
 // 12 carefully curated voice profiles
 // Each maps to real Web Speech API voice names across platforms
 // and includes prosody tweaks to sound more human
-const TTS_VOICES=[
+const TTS_CATALOG=[
   {id:'aria',    name:'Aria',     desc:'Natural American',    tag:'clear',      gender:'f', rate:1.0,  pitch:1.05, platform:{win:'Microsoft Aria',    mac:'Samantha',  other:'Google US English'}},
   {id:'jenny',   name:'Jenny',    desc:'Warm & friendly',     tag:'warm',       gender:'f', rate:0.97, pitch:1.1,  platform:{win:'Microsoft Jenny',   mac:'Karen',     other:'Google US English'}},
   {id:'guy',     name:'Guy',      desc:'Clear American male', tag:'clear',      gender:'m', rate:1.0,  pitch:0.95, platform:{win:'Microsoft Guy',     mac:'Tom',       other:'Google US English'}},
@@ -1582,25 +1582,50 @@ let ttsPageTexts={};   // cached page text
 let ttsInitialized=false;
 let availableVoices=[];
 
-function initTTSPanel(){
-  if(ttsInitialized)return;
-  ttsInitialized=true;
-  // Populate voice grid
+// Only voices that really exist on this device are shown, so every card works.
+// Popular named voices come first, then the device's own English voices, up to 10.
+const TTS_POPULAR=['aria','jenny','guy','andrew','ava','emma','ryan','davis','sonia','natasha','liam','clara','william','mia','thiago','luna','cole','grace','ethan','zara'];
+let TTS_VOICES=[];
+function ttsBuildVoices(){
+  const all=(window.speechSynthesis?speechSynthesis.getVoices():[]);
+  availableVoices=all;
+  const used=new Set(),list=[];
+  const take=(p,v)=>{if(v&&!used.has(v.name)){used.add(v.name);list.push({...p,_voice:v})}};
+  TTS_POPULAR.forEach(id=>{
+    if(list.length>=10)return;
+    const p=TTS_CATALOG.find(x=>x.id===id);
+    const keys=[p.name,p.platform.win.split(' ').pop()];
+    for(const k of keys){
+      const v=all.find(v=>!used.has(v.name)&&new RegExp('\\b'+k+'\\b','i').test(v.name));
+      if(v){take(p,v);break}
+    }
+  });
+  if(list.length<10){
+    const clean=n=>n.replace(/^(Microsoft|Google)\s+/,'').replace(/\s*(Online\s*)?\(Natural\)/i,'').replace(/\s+-\s+.*$/,'').replace(/\s+Online$/,'').trim();
+    const rank=v=>/natural|online/i.test(v.name)?0:/google/i.test(v.name)?1:2;
+    all.filter(v=>/^en/i.test(v.lang)&&!used.has(v.name)).sort((x,y)=>rank(x)-rank(y)).forEach(v=>{
+      if(list.length>=10)return;
+      const reg=({'en-US':'American','en-GB':'British','en-AU':'Australian','en-CA':'Canadian','en-IE':'Irish','en-IN':'Indian','en-ZA':'South African'})[v.lang.replace('_','-')]||v.lang;
+      take({id:'sys-'+list.length,name:clean(v.name)||v.name,desc:reg+' voice',tag:'clear',gender:'f',rate:1,pitch:1},v);
+    });
+  }
+  TTS_VOICES=list;
+  if(!TTS_VOICES.find(v=>v.id===ttsActiveVoiceId))ttsActiveVoiceId=TTS_VOICES[0]?.id||'';
   const grid=document.getElementById('tts-voice-grid');
   if(!grid)return;
-  grid.innerHTML=TTS_VOICES.map(v=>`
+  grid.innerHTML=TTS_VOICES.length?TTS_VOICES.map(v=>`
     <div class="tts-voice-card${v.id===ttsActiveVoiceId?' active':''}" data-voice="${v.id}" onclick="ttsSelectVoice('${v.id}')">
       <div class="tts-voice-name">${v.name}</div>
       <div class="tts-voice-desc">${v.desc}</div>
       <div class="tts-voice-tag tts-tag-${v.tag}">${v.tag}</div>
-    </div>`).join('');
-
-  // Load voices — may need a moment
-  if(speechSynthesis.getVoices().length>0){
-    availableVoices=speechSynthesis.getVoices();
-  } else {
-    speechSynthesis.onvoiceschanged=()=>{availableVoices=speechSynthesis.getVoices()};
-  }
+    </div>`).join(''):'<div style="grid-column:1/-1;font-size:12.5px;color:var(--text3);padding:6px 2px">This browser has no voices installed. Try Chrome or Edge.</div>';
+}
+function initTTSPanel(){
+  if(ttsInitialized)return;
+  ttsInitialized=true;
+  ttsBuildVoices();
+  // Voices often arrive a moment after the page loads
+  if(window.speechSynthesis)speechSynthesis.addEventListener('voiceschanged',ttsBuildVoices);
 }
 
 function ttsSelectVoice(id){
@@ -1617,6 +1642,7 @@ function ttsSelectVoice(id){
 }
 
 function resolveTTSVoice(profile){
+  if(profile&&profile._voice)return profile._voice;
   if(!availableVoices.length)availableVoices=speechSynthesis.getVoices();
   const isWin=navigator.platform.toLowerCase().includes('win');
   const isMac=navigator.platform.toLowerCase().includes('mac');
@@ -1741,7 +1767,7 @@ function ttsReadNext(){
   const sentence=ttsPreprocess(ttsQueue[ttsQueueIdx]);
   if(!sentence){ttsQueueIdx++;ttsReadNext();return}
 
-  const profile=TTS_VOICES.find(v=>v.id===ttsActiveVoiceId)||TTS_VOICES[0];
+  const profile=TTS_VOICES.find(v=>v.id===ttsActiveVoiceId)||TTS_VOICES[0]||{rate:1,pitch:1};
   const rate=parseFloat(document.getElementById('tts-rate').value)||profile.rate;
   const pitch=parseFloat(document.getElementById('tts-pitch').value)||profile.pitch;
 
