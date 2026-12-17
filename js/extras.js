@@ -115,22 +115,26 @@ function layWords(n, words) {
     if (natural) span.style.transform = `scaleX(${w.w * width / natural})`;
   }
 }
+async function readPage(doc, n) {
+  const worker = await engine();
+  const page = await doc.getPage(n), viewport = page.getViewport({ scale: 2 });
+  const canvas = el('canvas'); canvas.width = viewport.width; canvas.height = viewport.height;
+  await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+  const { data } = await worker.recognize(canvas, {}, { blocks: true });
+  return (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).flatMap(l => l.words).filter(w => w.text.trim())
+    .map(w => ({ t: w.text, x: w.bbox.x0 / canvas.width, y: w.bbox.y0 / canvas.height, w: (w.bbox.x1 - w.bbox.x0) / canvas.width, h: (w.bbox.y1 - w.bbox.y0) / canvas.height }));
+}
 async function recognise(n, button) {
   const doc = pdfDoc, id = activeFileId;
   button.disabled = true; button.textContent = 'Reading this page…';
   try {
-    const worker = await engine();
-    const page = await doc.getPage(n), viewport = page.getViewport({ scale: 2 });
-    const canvas = el('canvas'); canvas.width = viewport.width; canvas.height = viewport.height;
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-    const { data } = await worker.recognize(canvas, {}, { blocks: true });
-    const words = (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).flatMap(l => l.words).filter(w => w.text.trim())
-      .map(w => ({ t: w.text, x: w.bbox.x0 / canvas.width, y: w.bbox.y0 / canvas.height, w: (w.bbox.x1 - w.bbox.x0) / canvas.width, h: (w.bbox.y1 - w.bbox.y0) / canvas.height }));
+    const words = await readPage(doc, n);
     if (pdfDoc !== doc) return;
     if (!words.length) { button.textContent = 'No text found on this page'; return; }
     const scans = (await local()?.get('ocr/' + id)) || {};
     scans[n] = words;
     await local()?.put('ocr/' + id, scans);
+    scanText.set(id, scans);
     const pages = await local()?.get('text/' + id);
     if (pages) { pages[n - 1] = words.map(w => w.t).join(' '); await local().put('text/' + id, pages); }
     button.remove(); layWords(n, words);
@@ -143,11 +147,75 @@ async function scanned(n) {
   const saved = (await local()?.get('ocr/' + id))?.[n];
   if (id !== activeFileId || !wrap.isConnected) return;
   if (saved) return layWords(n, saved);
+  offerAll(id);
   if (wrap.querySelector('.ocr-btn')) return;
   const button = el('button', { class: 'btn btn-primary ocr-btn' }, 'Read text on this page');
   button.onclick = e => { e.stopPropagation(); recognise(n, button); };
   wrap.append(button);
 }
+// ── Reading a whole scanned document ──
+// Pages with no text are read one after another in the background. The words are kept on this device,
+// so AI Study, read aloud and library search can use them too.
+const scanText = new Map();   // document id -> { page: words }
+const wordsOf = ws => ws.map(w => w.t).join(' ');
+async function savedScans(id) {
+  if (!scanText.has(id)) scanText.set(id, (await local()?.get('ocr/' + id)) || {});
+  return scanText.get(id);
+}
+let batch = null;
+function chip(text, stop) {
+  let box = $('ocr-chip');
+  if (!text) return box?.remove();
+  if (!box) { box = el('div', { id: 'ocr-chip', role: 'status' }); $('viewer').append(box); }
+  box.replaceChildren(el('span', {}, text), ...(stop ? [el('button', { class: 'btn btn-ghost', onclick: stop }, 'Stop')] : []));
+}
+async function readAll() {
+  if (batch || activeFileType !== 'pdf') return;
+  const doc = pdfDoc, id = activeFileId, total = doc.numPages;
+  const run = batch = { stop: false };
+  $('ocr-offer')?.remove();
+  chip('Getting ready…', () => { run.stop = true; });
+  let done = 0, found = 0;
+  try {
+    const scans = await savedScans(id);
+    for (let n = 1; n <= total; n++) {
+      if (run.stop || pdfDoc !== doc) break;
+      if (scans[n]) continue;
+      const items = (await (await doc.getPage(n)).getTextContent()).items;
+      if (items.some(i => i.str.trim())) continue;        // already has real text
+      chip(`Reading page ${n} of ${total}…`, () => { run.stop = true; });
+      const words = await readPage(doc, n);
+      done++;
+      if (words.length) { scans[n] = words; found++; layWords(n, words); }
+      if (done % 5 === 0) await local()?.put('ocr/' + id, scans);
+    }
+    await local()?.put('ocr/' + id, scans);
+    const pages = await local()?.get('text/' + id);
+    if (pages) { for (const [n, w] of Object.entries(scans)) pages[n - 1] = wordsOf(w); await local().put('text/' + id, pages); }
+    if (pdfDoc === doc) toast(run.stop ? `Stopped. ${found} pages are readable so far.` : found ? `Done. ${found} pages are now readable.` : 'No text found on the pages.');
+  } catch (e) { toast(e.message || "Couldn't read the pages"); }
+  finally { batch = null; chip(''); }
+}
+function offerAll(id) {
+  if (batch || $('ocr-offer') || sessionStorage.getItem('fabliau_ocr_no:' + id)) return;
+  const box = el('div', { id: 'ocr-offer', role: 'status' },
+    el('span', {}, 'This looks like a scan. Read all pages so AI Study, read aloud and search work on it.'),
+    el('button', { class: 'btn btn-primary', onclick: () => readAll() }, 'Read all pages'),
+    el('button', { class: 'btn btn-ghost', 'aria-label': 'Not now', onclick: () => { try { sessionStorage.setItem('fabliau_ocr_no:' + id, '1'); } catch {} box.remove(); } }, 'Not now'));
+  $('viewer').append(box);
+}
+// AI Study and read aloud ask for page text by page number; give them the scanned words when a page has none.
+const pageText = ttsGetPageText;
+ttsGetPageText = async pg => {
+  const text = await pageText(pg);
+  if (text.trim() || activeFileType !== 'pdf') return text;
+  const words = (await savedScans(activeFileId))[pg];
+  return words ? wordsOf(words) : text;
+};
+window.FolioScan = { readAll };
+const closer = closeViewer;
+closeViewer = (...a) => { if (batch) batch.stop = true; $('ocr-offer')?.remove(); chip(''); return closer(...a); };
+
 const rendered = window.onPageRendered;
 window.onPageRendered = n => { rendered?.(n); scanned(n).catch(() => {}); };
 

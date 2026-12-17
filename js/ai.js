@@ -144,7 +144,7 @@ async function runMap() {
     if (!usage.chat) throw Object.assign(new Error('Mapping a book is included with Pro and Ultra.'), { upgrade: usage.upgrade });
     drawMapBar('Reading the book…');
     const pieces = await mapPieces();
-    if (!pieces.length) throw new Error('No readable text found. Scanned pages have no text to read.');
+    if (!pieces.length) throw new Error('No readable text found. If this is a scan, tap “Read all pages” at the top of the document first.');
     const need = mapCredits(pieces.length), left = usage.limit - usage.used;
     if (need > left) throw new Error(`Mapping this book needs about ${pct(need / usage.limit * 100)}% of this month's AI, and only ${pct(left / usage.limit * 100)}% is left.`);
     const found = [];
@@ -521,7 +521,7 @@ async function sendChat() {
     const room = room0 - mapped.reduce((sum, c) => sum + c.text.length, 0);
     const found = room > 1500 ? AIText.search(await documentChunks(), `${question} ${previous} ${quote.slice(0, 500)}`, room) : [];
     const picked = [...marked, ...mapped, ...found];
-    if (!picked.length) throw new Error('No readable text found. Scanned pages have no text to read.');
+    if (!picked.length) throw new Error('No readable text found. If this is a scan, tap “Read all pages” at the top of the document first.');
     if (activeFileId !== documentId) return;
     status('Thinking…');
     const res = await api('/api/ai/study', { body: {
@@ -804,7 +804,7 @@ async function askPage(question) {
     const previous = [...target.messages].reverse().find(m => m.role === 'user')?.text || '';
     const pages = await pagesFor(file, say);
     const found = AIText.search(AIText.chunk(pages.map((text, i) => ({ n: i + 1, text }))), `${question} ${previous}`, usage.tier === 'ultra' ? 23000 : 11000);
-    if (!found.length) throw new Error('No readable text found. Scanned pages have no text to read.');
+    if (!found.length) throw new Error('No readable text found. If this is a scan, tap “Read all pages” at the top of the document first.');
     say('Thinking…');
     const res = await api('/api/ai/study', { body: {
       action: 'chat_document', documentId: file.id, userQuery: question,
