@@ -2493,6 +2493,13 @@ document.addEventListener('keydown',e=>{
     closeViewer();return;
   }
   if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)||e.target.contentEditable==='true')return;
+  // Ctrl/Cmd combos first, so Ctrl+F is search (not fullscreen) and Ctrl+arrows control reading aloud
+  if(e.ctrlKey||e.metaKey){
+    if(e.key==='f'){e.preventDefault();switchSTab('search');document.getElementById('pdf-sq').focus()}
+    else if(e.key==='ArrowRight'){e.preventDefault();ttsNext()}
+    else if(e.key==='ArrowLeft'){e.preventDefault();ttsPrev()}
+    return;
+  }
   if(e.key==='ArrowRight'||e.key==='ArrowDown'||e.key==='PageDown')nextPg();
   else if(e.key==='ArrowLeft'||e.key==='ArrowUp'||e.key==='PageUp')prevPg();
   else if(e.key==='+'||e.key==='=')changeZoom(10);
