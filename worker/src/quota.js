@@ -2,9 +2,9 @@
 import { ApiError } from './util.js';
 
 export const TIERS = {
-  free:  { limit: 5,   maxDecks: 3,        chat: false, chatChars: 0 },
-  pro:   { limit: 100, maxDecks: Infinity, chat: true,  chatChars: 12000 },
-  ultra: { limit: 200, maxDecks: Infinity, chat: true,  chatChars: 24000 },
+  free:  { limit: 10,  maxDecks: 3,        chat: false, chatChars: 0 },
+  pro:   { limit: 150, maxDecks: Infinity, chat: true,  chatChars: 12000 },
+  ultra: { limit: 300,  maxDecks: Infinity, chat: true,  chatChars: 24000 },
 };
 const PER_MINUTE = 10;
 const NEXT = { free: 'pro', pro: 'ultra' };

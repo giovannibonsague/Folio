@@ -19,23 +19,24 @@ test('CORS only for allowed origins', async () => {
   assert.equal((await s.call('/api/ai/usage')).headers.get('access-control-allow-origin'), 'https://site.test');
   assert.equal((await s.call('/api/ai/usage', { origin: 'https://evil.test' })).headers.get('access-control-allow-origin'), null);
 });
-test('free tier: 5 actions then 402 with upgrade payload', async () => {
+test('free tier: 10 actions then 402 with upgrade payload', async () => {
   const s = await setup();
-  for (let i = 0; i < 5; i++) assert.equal((await s.call('/api/ai/study', ask('generate_quiz'))).status, 200);
+  for (let i = 0; i < 10; i++) assert.equal((await s.call('/api/ai/study', ask('generate_quiz'))).status, 200);
+  s.clearRate();
   const r = await s.call('/api/ai/study', ask('generate_quiz'));
-  assert.equal(r.status, 402); assert.equal(r.body.upgrade.tier, 'pro'); assert.equal(r.body.usage.used, 5);
-  assert.equal(s.model.calls.length, 5);
+  assert.equal(r.status, 402); assert.equal(r.body.upgrade.tier, 'pro'); assert.equal(r.body.usage.used, 10);
+  assert.equal(s.model.calls.length, 10);
 });
 test('parallel requests cannot overshoot the cap', async () => {
   const s = await setup();
-  const all = await Promise.all(Array.from({ length: 9 }, () => s.call('/api/ai/study', ask('generate_quiz'))));
-  assert.equal(all.filter(r => r.status === 200).length, 5);
+  const all = await Promise.all(Array.from({ length: 14 }, () => s.call('/api/ai/study', ask('generate_quiz'))));
+  assert.equal(all.filter(r => r.status === 200).length, 10);
 });
 test('ultra at cap gets 429; per-minute limit gets 429', async () => {
   const s = await setup();
   await s.setTier('alice', 'ultra'); s.clearRate();
   await s.call('/api/ai/study', ask('generate_quiz'));
-  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=200');
+  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=300');
   const r = await s.call('/api/ai/study', ask('generate_quiz'));
   assert.equal(r.status, 429); assert.equal(r.body.error, 'quota_exceeded');
   for (let i = 0; i < 12; i++) await s.call('/api/ai/study', ask('generate_quiz'));
@@ -107,7 +108,7 @@ test('expired paid tier falls back to free', async () => {
   const s = await setup();
   await s.setTier('alice', 'pro');
   s.env.DB.sql.exec('UPDATE users SET tier_expires_at=1');
-  assert.equal((await s.call('/api/ai/usage')).body.limit, 5);
+  assert.equal((await s.call('/api/ai/usage')).body.limit, 10);
 });
 test('billing periods reset monthly and clamp short months', () => {
   const anchor = Date.UTC(2027, 0, 31);
@@ -129,10 +130,10 @@ test('flashcards: every 10 cards cost 1 credit, fewer than 10 still cost 1, capp
   assert.equal(r.body.cost, 1); assert.equal(await used(), 7);
   r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'd', targetCount: 11, contextText: text + ' d' }));
   assert.equal(r.body.cost, 2); assert.equal(await used(), 9);
-  assert.equal(r.body.usage.percent, 9); assert.equal(r.body.usage.remaining, 91);
-  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=98');
+  assert.equal(r.body.usage.percent, 6); assert.equal(r.body.usage.remaining, 141);
+  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=148');
   r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'e', targetCount: 150, contextText: text + ' e' }));
-  assert.equal(r.body.result.length, 20); assert.equal(r.body.cappedAt, 20); assert.equal(await used(), 100);
+  assert.equal(r.body.result.length, 20); assert.equal(r.body.cappedAt, 20); assert.equal(await used(), 150);
   r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'f', targetCount: 5, contextText: text + ' f' }));
   assert.equal(r.body.error, 'quota_exceeded');
   s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=0');
