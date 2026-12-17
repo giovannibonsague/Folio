@@ -96,6 +96,92 @@ async function documentChunks() {
   return chunkCache.chunks;
 }
 
+// ── Book map: one short summary per section, so chat can answer questions about the whole book ──
+const MAP_KEY = id => `fabliau_map:${id}`;
+let bookMap = { id: null, entries: [] };   // entries: { label, from, summary }
+let mapping = false;
+function loadMap() {
+  if (bookMap.id === activeFileId) return bookMap;
+  bookMap = { id: activeFileId, entries: [] };
+  try { const saved = JSON.parse(localStorage.getItem(MAP_KEY(activeFileId)) || '[]'); if (Array.isArray(saved)) bookMap.entries = saved; } catch {}
+  return bookMap;
+}
+function saveMap() { try { localStorage.setItem(MAP_KEY(bookMap.id), JSON.stringify(bookMap.entries)); } catch {} }
+// Groups pages (or chapters, or slides) into sections of about 11,500 characters.
+async function mapPieces() {
+  const pieces = [];
+  let cur = null;
+  const flush = () => { if (cur && cur.text.trim().length >= 40) pieces.push(cur); cur = null; };
+  for (const c of await documentChunks()) {
+    if (cur && cur.text.length + c.text.length > 11500) flush();
+    if (!cur) cur = { from: c.n, to: c.n, text: '' };
+    cur.to = c.n; cur.text += c.text + '\n';
+  }
+  flush();
+  const u = unit();
+  return pieces.map(p => ({ from: p.from, text: p.text, label: p.from === p.to ? `${u} ${p.from}` : `${u}s ${p.from}-${p.to}` }));
+}
+const mapCredits = n => Math.ceil(n / 10);
+function drawMapBar(note) {
+  const bar = $('ai-map'); if (!bar) return;
+  const m = loadMap();
+  bar.replaceChildren();
+  if (note) { bar.append(h('span', {}, note)); return; }
+  if (m.entries.length) {
+    bar.append(h('span', {}, icon('spark', 12), ` Book map ready · ${m.entries.length} sections. Questions about the whole book now work.`));
+    return;
+  }
+  bar.append(h('span', {}, 'Asking about the whole book works best after mapping it once.'),
+    h('button', { type: 'button', class: 'ai-pick', onclick: runMap }, 'Map this book'));
+}
+async function runMap() {
+  if (mapping) return;
+  mapping = true;
+  const mine = session, id = activeFileId;
+  try {
+    if (!API) await api('');
+    if (!usage?.chat) setUsage(await api('/api/ai/usage'));
+    if (!usage.chat) throw Object.assign(new Error('Mapping a book is included with Pro and Ultra.'), { upgrade: usage.upgrade });
+    drawMapBar('Reading the book…');
+    const pieces = await mapPieces();
+    if (!pieces.length) throw new Error('No readable text found. Scanned pages have no text to read.');
+    const need = mapCredits(pieces.length), left = usage.limit - usage.used;
+    if (need > left) throw new Error(`Mapping this book needs about ${pct(need / usage.limit * 100)}% of this month's AI, and only ${pct(left / usage.limit * 100)}% is left.`);
+    const found = [];
+    for (let i = 0; i < pieces.length; i += 30) {
+      if (activeFileId !== id) return;
+      drawMapBar(`Mapping the book… ${Math.min(i, pieces.length)} of ${pieces.length} sections`);
+      const batch = pieces.slice(i, i + 30);
+      const res = await api('/api/ai/study', { body: { action: 'map_book', documentId: id, pieces: batch.map(p => ({ label: p.label, text: p.text })) } });
+      if (res.usage) setUsage(res.usage);
+      const from = Object.fromEntries(batch.map(p => [p.label, p.from]));
+      found.push(...res.result.map(r => ({ label: r.label, from: from[r.label] ?? 1, summary: r.summary })));
+    }
+    if (activeFileId !== id) return;
+    bookMap = { id, entries: found };
+    saveMap();
+    if (mine === session) drawMapBar();
+    toast(`Book map ready: ${found.length} sections`);
+  } catch (e) {
+    if (activeFileId === id) { drawMapBar(); showError(e); }
+  } finally { mapping = false; }
+}
+const BROAD = /\b(whole|entire|overall|throughout|summar\w*|outline|chapters?|themes?|main (?:idea|point|argument|character|topic)s?|this (?:book|document|text|paper|article)|about|plot|story|conclusion|structure|overview|compare)\b/i;
+// Summaries to send with a question: all of them (spread evenly if there are too many) for broad questions,
+// otherwise just the few that match the question.
+function mapChunks(question, room) {
+  const m = loadMap();
+  if (!m.entries.length || room < 800) return [];
+  const all = m.entries.map(e => ({ n: e.from, text: `Summary of ${e.label.toLowerCase()}: ${e.summary}` }));
+  if (!BROAD.test(question)) return AIText.search(all, question, Math.min(2500, Math.floor(room / 4)));
+  const budget = Math.floor(room * 0.6);
+  const per = Math.max(...all.map(c => c.text.length));
+  const fit = Math.max(1, Math.floor(budget / per));
+  if (all.length <= fit) return all;
+  const step = all.length / fit;
+  return Array.from({ length: fit }, (_, i) => all[Math.floor(i * step)]);
+}
+
 // ── Panel ──
 function build() {
   const trigger = h('button', { id: 'ai-btn', class: 'ai-btn', onclick: () => open('chat_document') }, icon('spark', 14), 'AI Study');
@@ -196,8 +282,8 @@ async function buildForm(mine) {
       run();
     } });
     const send = h('button', { id: 'ai-run', class: 'btn btn-primary', 'aria-label': 'Send', title: 'Send', onclick: run }, icon('send'));
-    form.append(h('div', { id: 'ai-attach', class: 'ai-attach' }), h('div', { class: 'ai-composer' }, box, send), h('div', { class: 'ai-hint' }, 'Enter to send, Shift+Enter for a new line'));
-    if (mine === session) { $('ai-form').replaceChildren(form); drawAttached(); }
+    form.append(h('div', { id: 'ai-map', class: 'ai-map' }), h('div', { id: 'ai-attach', class: 'ai-attach' }), h('div', { class: 'ai-composer' }, box, send), h('div', { class: 'ai-hint' }, 'Enter to send, Shift+Enter for a new line'));
+    if (mine === session) { $('ai-form').replaceChildren(form); drawAttached(); drawMapBar(); }
     return;
   } else {
     const scope = h('select', { id: 'ai-scope' });
@@ -430,9 +516,11 @@ async function sendChat() {
     const previous = [...target.messages].reverse().find(m => m.role === 'user')?.text || '';
     // Highlighted passages go first, then the best matching text around them.
     const marked = refs.map(r => ({ n: r.page, text: `The reader highlighted this passage: "${r.text}"` }));
-    const room = max - marked.reduce((sum, c) => sum + c.text.length, 0);
+    const room0 = max - marked.reduce((sum, c) => sum + c.text.length, 0);
+    const mapped = mapChunks(`${question} ${previous}`.trim(), room0);
+    const room = room0 - mapped.reduce((sum, c) => sum + c.text.length, 0);
     const found = room > 1500 ? AIText.search(await documentChunks(), `${question} ${previous} ${quote.slice(0, 500)}`, room) : [];
-    const picked = [...marked, ...found];
+    const picked = [...marked, ...mapped, ...found];
     if (!picked.length) throw new Error('No readable text found. Scanned pages have no text to read.');
     if (activeFileId !== documentId) return;
     status('Thinking…');

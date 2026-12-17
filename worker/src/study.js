@@ -10,7 +10,10 @@ const creditsFor = cards => Math.max(1, Math.ceil(cards / CARDS_PER_CREDIT));
 import { assertCanCreate, createDeck, getDeck, addCards } from './decks.js';
 import { callModel, MAX_CONTEXT, PROMPT_VERSION } from './ai.js';
 
-const ACTIONS = ['generate_flashcards', 'summarize_section', 'generate_quiz', 'chat_document'];
+const ACTIONS = ['generate_flashcards', 'summarize_section', 'generate_quiz', 'chat_document', 'map_book'];
+// Book map: each piece (one chapter or about 12,000 characters) gets a short summary. 10 new pieces cost 1 credit.
+export const PIECES_PER_CREDIT = 10;
+export const MAX_PIECES_PER_REQUEST = 30;
 const CACHED = ['generate_flashcards', 'summarize_section'];
 const invalid = message => new ApiError(400, 'invalid_request', message);
 
@@ -19,6 +22,15 @@ function readInput(body, acct) {
   if (!ACTIONS.includes(action)) throw invalid('Unknown action.');
   if (typeof documentId !== 'string' || !documentId || documentId.length > 128) throw invalid('Missing document.');
   const input = { action, documentId, query: '', history: '', count: 0, truncated: false, labels: new Set() };
+  if (action === 'map_book') {
+    if (!acct.plan.chat) throw new ApiError(402, 'upgrade_required', 'Mapping a book is included with Pro and Ultra.', { upgrade: upgradeFor(acct.tier) });
+    const pieces = (Array.isArray(body.pieces) ? body.pieces : []).slice(0, MAX_PIECES_PER_REQUEST)
+      .map(p => ({ label: String(p?.label || '').slice(0, 60), text: String(p?.text || '').trim().slice(0, MAX_CONTEXT) }))
+      .filter(p => p.label && p.text.length >= 40);
+    if (!pieces.length) throw invalid('Not enough readable text to map.');
+    input.pieces = pieces;
+    return input;
+  }
   if (action === 'chat_document') {
     if (!acct.plan.chat) throw new ApiError(402, 'upgrade_required', 'Chat and Explain are included with Pro and Ultra.', { upgrade: upgradeFor(acct.tier) });
     input.query = String(userQuery || '').trim().slice(0, 1000);
@@ -71,6 +83,7 @@ export async function study(env, userId, body, fetcher) {
     else await assertCanCreate(db, acct);
   }
 
+  if (input.action === 'map_book') return mapBook(env, db, acct, userId, input, fetcher);
   let key = null, result = null, cached = false;
   if (CACHED.includes(input.action)) {
     key = await sha256(JSON.stringify([userId, input.documentId, input.action, await sha256(input.text), input.count, env.MODEL, PROMPT_VERSION]));
@@ -134,4 +147,38 @@ async function makeCards(env, db, input, fetcher) {
   const cards = out.filter(c => { const k = c.front.toLowerCase().replace(/\s+/g, ' '); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, want);
   if (!cards.length) throw firstError || new ApiError(502, 'ai_unavailable', 'The AI service did not respond. Your credit was not used.');
   return cards;
+}
+
+// Summarizes each piece once. Pieces already done for this user are free, so a retry or a second
+// device costs nothing. Only the new pieces are charged, and pieces that fail are not.
+async function mapBook(env, db, acct, userId, input, fetcher) {
+  const keyOf = async p => sha256(JSON.stringify([userId, input.documentId, 'map_piece', await sha256(p.text), env.MODEL, PROMPT_VERSION]));
+  const rows = [];
+  for (const p of input.pieces) {
+    const key = await keyOf(p);
+    const hit = await db.prepare('SELECT result FROM ai_cache WHERE cache_key = ?').bind(key).first();
+    rows.push({ p, key, summary: hit ? JSON.parse(hit.result) : null });
+  }
+  const todo = rows.filter(r => r.summary === null);
+  let cost = Math.ceil(todo.length / PIECES_PER_CREDIT);
+  if (todo.length) {
+    await reserve(db, acct, cost);
+    let firstError = null;
+    try {
+      await globalLimit(db, env);
+      for (let i = 0; i < todo.length; i += 5) {
+        const settled = await Promise.allSettled(todo.slice(i, i + 5).map(r => callModel(env, { action: 'summarize_piece', documentId: input.documentId, text: r.p.text }, fetcher)));
+        settled.forEach((s, j) => { if (s.status === 'fulfilled') todo[i + j].summary = s.value; else firstError ??= s.reason; });
+      }
+    } catch (e) { await refund(db, acct, cost); throw e; }
+    const done = todo.filter(r => r.summary !== null);
+    if (!done.length) { await refund(db, acct, cost); throw firstError || new ApiError(502, 'ai_unavailable', 'The AI service did not respond. Your credit was not used.'); }
+    const fair = Math.ceil(done.length / PIECES_PER_CREDIT);
+    if (fair < cost) { await refund(db, acct, cost - fair); cost = fair; }
+    for (const r of done)
+      await db.prepare('INSERT OR REPLACE INTO ai_cache (cache_key, user_id, result, created_at) VALUES (?, ?, ?, ?)')
+        .bind(r.key, userId, JSON.stringify(r.summary), Date.now()).run();
+  } else cost = 0;
+  const result = rows.filter(r => r.summary).map(r => ({ label: r.p.label, summary: r.summary }));
+  return { action: 'map_book', result, missing: rows.length - result.length, cached: cost === 0, cost, costPercent: percentOf(cost, acct.plan.limit), usage: usageView(acct) };
 }

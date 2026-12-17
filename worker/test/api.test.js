@@ -157,3 +157,28 @@ test('the site root opens the home page, other pages open as named', async () =>
   await handle(new Request('https://fabliau.app/index.html'), env);
   assert.deepEqual(seen, ['/welcome.html', '/login.html', '/index.html']);
 });
+
+const pieces = n => Array.from({ length: n }, (_, i) => ({ label: `Pages ${i * 5 + 1}-${i * 5 + 5}`, text: `Section ${i} of the book. ` + TEXT.repeat(3) }));
+test('map book: Pro only, 10 new pieces cost 1 credit, repeats are free', async () => {
+  const s = await setup();
+  let r = await s.call('/api/ai/study', { body: { action: 'map_book', documentId: 'book', pieces: pieces(3) } });
+  assert.equal(r.status, 402); assert.equal(r.body.error, 'upgrade_required');
+  await s.setTier('alice', 'pro'); s.clearRate();
+  const used = async () => (await s.call('/api/ai/usage')).body.used;
+  r = await s.call('/api/ai/study', { body: { action: 'map_book', documentId: 'book', pieces: pieces(12) } });
+  assert.equal(r.status, 200); assert.equal(r.body.result.length, 12); assert.equal(r.body.cost, 2); assert.equal(await used(), 2);
+  assert.equal(r.body.result[0].label, 'Pages 1-5'); assert.ok(r.body.result[0].summary.length > 0);
+  const calls = s.model.calls.length;
+  r = await s.call('/api/ai/study', { body: { action: 'map_book', documentId: 'book', pieces: pieces(12) } });
+  assert.equal(r.body.cost, 0); assert.equal(r.body.cached, true); assert.equal(await used(), 2); assert.equal(s.model.calls.length, calls);
+  // Only the new pieces are charged
+  r = await s.call('/api/ai/study', { body: { action: 'map_book', documentId: 'book', pieces: pieces(15) } });
+  assert.equal(r.body.result.length, 15); assert.equal(r.body.cost, 1); assert.equal(await used(), 3);
+});
+test('map book: a failing model costs nothing', async () => {
+  const s = await setup();
+  await s.setTier('alice', 'pro'); s.clearRate(); s.model.reply = 'fail';
+  const r = await s.call('/api/ai/study', { body: { action: 'map_book', documentId: 'book', pieces: pieces(4) } });
+  assert.equal(r.status, 502);
+  assert.equal((await s.call('/api/ai/usage')).body.used, 0);
+});
