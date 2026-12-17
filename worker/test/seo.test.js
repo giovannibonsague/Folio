@@ -13,6 +13,6 @@ test('every public page has share tags, and the sitemap lists exactly those page
     return html.match(/rel="canonical" href="([^"]+)"/)[1];
   });
   assert.deepEqual([...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]), urls);
-  assert.ok(existsSync(new URL('../../icons/og.png', import.meta.url)));
+  assert.ok(existsSync(new URL('../../icons/icon-512.png', import.meta.url)));
   assert.match(read('robots.txt'), /Sitemap: https:\/\/fabliau\.app\/sitemap\.xml/);
 });
