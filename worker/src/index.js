@@ -66,8 +66,9 @@ export async function handle(request, env, fetcher = (...a) => fetch(...a)) {
     if (path === '/api/billing/checkout' && method === 'POST') return reply(200, await checkout(env, userId, await readJson(request), fetcher));
     if (path === '/api/billing/portal' && method === 'POST') return reply(200, await portal(env, userId, fetcher));
     if (path === '/api/account' && method === 'DELETE') {
-      await confirmPassword(env, userId, (await readJson(request)).password);
-      return reply(200, await deleteAccount(env, userId, fetcher));
+      const { password } = await readJson(request);
+      await confirmPassword(env, userId, password);
+      return reply(200, await deleteAccount(env, userId, fetcher, String(password)));
     }
     if (path === '/api/decks' && method === 'GET') return reply(200, { decks: await listDecks(db, userId) });
     if (path === '/api/decks' && method === 'POST') {

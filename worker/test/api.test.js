@@ -19,23 +19,24 @@ test('CORS only for allowed origins', async () => {
   assert.equal((await s.call('/api/ai/usage')).headers.get('access-control-allow-origin'), 'https://site.test');
   assert.equal((await s.call('/api/ai/usage', { origin: 'https://evil.test' })).headers.get('access-control-allow-origin'), null);
 });
-test('free tier: 5 actions then 402 with upgrade payload', async () => {
+test('free tier: 10 actions then 402 with upgrade payload', async () => {
   const s = await setup();
-  for (let i = 0; i < 5; i++) assert.equal((await s.call('/api/ai/study', ask('generate_quiz'))).status, 200);
+  for (let i = 0; i < 10; i++) assert.equal((await s.call('/api/ai/study', ask('generate_quiz'))).status, 200);
+  s.clearRate();
   const r = await s.call('/api/ai/study', ask('generate_quiz'));
-  assert.equal(r.status, 402); assert.equal(r.body.upgrade.tier, 'pro'); assert.equal(r.body.usage.used, 5);
-  assert.equal(s.model.calls.length, 5);
+  assert.equal(r.status, 402); assert.equal(r.body.upgrade.tier, 'pro'); assert.equal(r.body.usage.used, 10);
+  assert.equal(s.model.calls.length, 10);
 });
 test('parallel requests cannot overshoot the cap', async () => {
   const s = await setup();
-  const all = await Promise.all(Array.from({ length: 9 }, () => s.call('/api/ai/study', ask('generate_quiz'))));
-  assert.equal(all.filter(r => r.status === 200).length, 5);
+  const all = await Promise.all(Array.from({ length: 14 }, () => s.call('/api/ai/study', ask('generate_quiz'))));
+  assert.equal(all.filter(r => r.status === 200).length, 10);
 });
 test('ultra at cap gets 429; per-minute limit gets 429', async () => {
   const s = await setup();
   await s.setTier('alice', 'ultra'); s.clearRate();
   await s.call('/api/ai/study', ask('generate_quiz'));
-  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=500');
+  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=300');
   const r = await s.call('/api/ai/study', ask('generate_quiz'));
   assert.equal(r.status, 429); assert.equal(r.body.error, 'quota_exceeded');
   for (let i = 0; i < 12; i++) await s.call('/api/ai/study', ask('generate_quiz'));
@@ -107,7 +108,7 @@ test('expired paid tier falls back to free', async () => {
   const s = await setup();
   await s.setTier('alice', 'pro');
   s.env.DB.sql.exec('UPDATE users SET tier_expires_at=1');
-  assert.equal((await s.call('/api/ai/usage')).body.limit, 5);
+  assert.equal((await s.call('/api/ai/usage')).body.limit, 10);
 });
 test('billing periods reset monthly and clamp short months', () => {
   const anchor = Date.UTC(2027, 0, 31);
@@ -129,10 +130,10 @@ test('flashcards: every 10 cards cost 1 credit, fewer than 10 still cost 1, capp
   assert.equal(r.body.cost, 1); assert.equal(await used(), 7);
   r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'd', targetCount: 11, contextText: text + ' d' }));
   assert.equal(r.body.cost, 2); assert.equal(await used(), 9);
-  assert.equal(r.body.usage.percent, 9); assert.equal(r.body.usage.remaining, 91);
-  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=98');
+  assert.equal(r.body.usage.percent, 6); assert.equal(r.body.usage.remaining, 141);
+  s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=148');
   r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'e', targetCount: 150, contextText: text + ' e' }));
-  assert.equal(r.body.result.length, 20); assert.equal(r.body.cappedAt, 20); assert.equal(await used(), 100);
+  assert.equal(r.body.result.length, 20); assert.equal(r.body.cappedAt, 20); assert.equal(await used(), 150);
   r = await s.call('/api/ai/study', ask('generate_flashcards', { newDeckName: 'f', targetCount: 5, contextText: text + ' f' }));
   assert.equal(r.body.error, 'quota_exceeded');
   s.env.DB.sql.exec('UPDATE user_ai_usage SET requests_used=0');
@@ -155,4 +156,29 @@ test('the site root opens the home page, other pages open as named', async () =>
   await handle(new Request('https://fabliau.app/login.html'), env);
   await handle(new Request('https://fabliau.app/index.html'), env);
   assert.deepEqual(seen, ['/welcome.html', '/login.html', '/index.html']);
+});
+
+const pieces = n => Array.from({ length: n }, (_, i) => ({ label: `Pages ${i * 5 + 1}-${i * 5 + 5}`, text: `Section ${i} of the book. ` + TEXT.repeat(3) }));
+test('map book: Pro only, 10 new pieces cost 1 credit, repeats are free', async () => {
+  const s = await setup();
+  let r = await s.call('/api/ai/study', { body: { action: 'map_book', documentId: 'book', pieces: pieces(3) } });
+  assert.equal(r.status, 402); assert.equal(r.body.error, 'upgrade_required');
+  await s.setTier('alice', 'pro'); s.clearRate();
+  const used = async () => (await s.call('/api/ai/usage')).body.used;
+  r = await s.call('/api/ai/study', { body: { action: 'map_book', documentId: 'book', pieces: pieces(12) } });
+  assert.equal(r.status, 200); assert.equal(r.body.result.length, 12); assert.equal(r.body.cost, 2); assert.equal(await used(), 2);
+  assert.equal(r.body.result[0].label, 'Pages 1-5'); assert.ok(r.body.result[0].summary.length > 0);
+  const calls = s.model.calls.length;
+  r = await s.call('/api/ai/study', { body: { action: 'map_book', documentId: 'book', pieces: pieces(12) } });
+  assert.equal(r.body.cost, 0); assert.equal(r.body.cached, true); assert.equal(await used(), 2); assert.equal(s.model.calls.length, calls);
+  // Only the new pieces are charged
+  r = await s.call('/api/ai/study', { body: { action: 'map_book', documentId: 'book', pieces: pieces(15) } });
+  assert.equal(r.body.result.length, 15); assert.equal(r.body.cost, 1); assert.equal(await used(), 3);
+});
+test('map book: a failing model costs nothing', async () => {
+  const s = await setup();
+  await s.setTier('alice', 'pro'); s.clearRate(); s.model.reply = 'fail';
+  const r = await s.call('/api/ai/study', { body: { action: 'map_book', documentId: 'book', pieces: pieces(4) } });
+  assert.equal(r.status, 502);
+  assert.equal((await s.call('/api/ai/usage')).body.used, 0);
 });

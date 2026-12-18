@@ -70,7 +70,7 @@ Free 40 MB, Pro 1 GB, Ultra 5 GB, up to 100 MB per file. Documents in R2 and eve
 ## Limits
 | | Free | Pro | Ultra |
 |---|---|---|---|
-| AI actions per month | 5 | 100 | 500 |
+| AI actions per month | 10 | 150 | 300 |
 | Flashcard decks | 3 | unlimited | unlimited |
 | Chat / Explain | no | up to 12,000 characters of context | up to 24,000 |
 

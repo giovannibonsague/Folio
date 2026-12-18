@@ -1,46 +1,60 @@
 /* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 import{auth,onAuthStateChanged}from'./cloud.js';
 try{const t=localStorage.getItem('folio_theme');if(t&&t!=='dark')document.body.classList.add('theme-'+t)}catch(e){}
-let user=null,ready=false;
-const buttons=document.querySelectorAll('[data-plan]'),msg=document.getElementById('wait-msg');
-buttons.forEach(b=>b.disabled=true);
-onAuthStateChanged(auth,u=>{user=u;if(!ready){ready=true;buttons.forEach(b=>b.disabled=false)}});
-const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const group=document.querySelector('.billing'),pill=group.querySelector('.pill');
-const movePill=()=>{const a=group.querySelector('.active');pill.style.width=a.offsetWidth+'px';pill.style.transform=`translateX(${a.offsetLeft}px)`};
-movePill();addEventListener('resize',movePill);document.fonts?.ready.then(movePill);
-// Counts the price from the old figure to the new one.
-function count(el,to){
-  const from=Number(el.textContent.slice(1)),start=performance.now();
-  cancelAnimationFrame(el.frame);
-  if(still){el.textContent='$'+to;return}
-  const step=now=>{const t=Math.min(1,Math.max(0,(now-start)/450));el.textContent='$'+Math.round(from+(to-from)*(1-(1-t)**3));if(t<1)el.frame=requestAnimationFrame(step)};
-  el.frame=requestAnimationFrame(step);
+const TIERS={
+  free:{name:'Free',badge:'No card required',tag:'Start reading and organizing',price:{m:'$0',y:'$0'},per:{m:'no payment needed',y:'no payment needed'},storage:'40 MB',ai:'10',decks:'3',
+    features:['40 MB storage','PDF, PowerPoint, Word and EPUB reading','Highlighting, notes and spaced review','Read aloud','Folders and favorites','3 flashcard decks','10 AI actions a month']},
+  pro:{name:'Pro',badge:'Best for students',tag:'AI help for your coursework',price:{m:'$4',y:'$25'},per:{m:'per month',y:'per year (about $2 a month)'},storage:'1 GB',ai:'150',decks:'Unlimited',
+    features:['1 GB storage','Everything in Free','Unlimited flashcard decks','Lots of AI use: 150 actions a month','Chat with your documents, with page citations','Export notes and flashcards','Compare documents and extract pages']},
+  ultra:{name:'Ultra',badge:'Heavy libraries',tag:'For heavy libraries',price:{m:'$9',y:'$70'},per:{m:'per month',y:'per year (about $6 a month)'},storage:'5 GB',ai:'300',decks:'Unlimited',
+    features:['5 GB storage','Everything in Pro','Heavy AI use: 300 actions a month','Chat searches more of the document per question','Import whole folders']},
+};
+let user=null,ready=false,tier='pro',period='m';
+const $=id=>document.getElementById(id);
+const cta=$('d-cta'),msg=$('wait-msg'),ledger=$('ledger');
+cta.disabled=true;
+onAuthStateChanged(auth,u=>{user=u;if(!ready){ready=true;cta.disabled=false}});
+const group=document.querySelector('.billing'),slide=group.querySelector('.slide');
+const moveSlide=()=>{const a=group.querySelector('.active');slide.style.width=a.offsetWidth+'px';slide.style.transform=`translateX(${a.offsetLeft}px)`};
+moveSlide();addEventListener('resize',moveSlide);document.fonts?.ready.then(moveSlide);
+const replay=(el,cls)=>{el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)};
+const CHECK='<svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7.5l3.5 3.5L12 3.5"/></svg>';
+// Everything written into the page here is fixed text from the table above.
+function show(change){
+  const t=TIERS[tier];
+  for(const key of['name','badge','tag','storage','ai','decks'])$('d-'+key).textContent=t[key];
+  $('d-price').textContent=t.price[period];$('d-per').textContent=t.per[period];
+  cta.textContent=tier==='free'?'Open Fabliau':'Choose '+t.name;
+  msg.textContent='';
+  if(change==='billing')return replay($('d-price'),'pop');
+  $('d-features').innerHTML=t.features.map((f,i)=>`<li class="${change?'in':''}" style="--i:${i}">${CHECK}<span>${f}</span></li>`).join('');
+  if(change){ledger.classList.remove('enter');replay(ledger,'swap')}
 }
+document.querySelectorAll('.tier').forEach(b=>b.addEventListener('click',()=>{
+  if(tier===b.dataset.tier)return;
+  tier=b.dataset.tier;
+  document.querySelectorAll('.tier').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-checked',x===b)});
+  show('tier');
+}));
 document.querySelectorAll('[data-billing]').forEach(b=>b.addEventListener('click',()=>{
-  const billing=b.dataset.billing;
+  period=b.dataset.billing;
   document.querySelectorAll('[data-billing]').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',x===b)});
-  movePill();
-  document.querySelectorAll('.price[data-m]').forEach(el=>count(el,Number(el.dataset[billing])));
-  document.querySelectorAll('.per[data-m]').forEach(el=>{el.textContent=el.dataset[billing];el.classList.remove('swap');void el.offsetWidth;el.classList.add('swap')});
+  moveSlide();
+  document.querySelectorAll('.t-price[data-m]').forEach(el=>{el.textContent=el.dataset[period];replay(el,'pop')});
+  show('billing');
 }));
-// The light on each card follows the pointer.
-document.querySelectorAll('.plan').forEach(card=>card.addEventListener('pointermove',e=>{
-  const r=card.getBoundingClientRect();card.style.setProperty('--x',e.clientX-r.left+'px');card.style.setProperty('--y',e.clientY-r.top+'px');
-}));
-const seen=new IntersectionObserver(list=>list.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');seen.unobserve(e.target)}}),{threshold:.2});
-document.querySelectorAll('.reveal').forEach(el=>seen.observe(el));
-buttons.forEach(b=>b.addEventListener('click',async()=>{
+show();
+cta.addEventListener('click',async()=>{
+  if(tier==='free'){location.href='index.html';return}
   if(!user){
     try{sessionStorage.setItem('folio_next','pricing.html')}catch(e){}
     location.href='login.html';return;
   }
-  const interval=group.querySelector('.active').dataset.billing==='y'?'year':'month';
-  buttons.forEach(x=>x.disabled=true);msg.style.color='var(--text2)';msg.textContent='Opening checkout…';
+  cta.disabled=true;msg.textContent='Opening checkout…';
   try{
-    const res=await fetch(window.FOLIO_AI_API+'/api/billing/checkout',{method:'POST',headers:{authorization:'Bearer '+await user.getIdToken(),'content-type':'application/json'},body:JSON.stringify({plan:b.dataset.plan,interval})});
+    const res=await fetch(window.FOLIO_AI_API+'/api/billing/checkout',{method:'POST',headers:{authorization:'Bearer '+await user.getIdToken(),'content-type':'application/json'},body:JSON.stringify({plan:tier,interval:period==='y'?'year':'month'})});
     const body=await res.json().catch(()=>({}));
     if(!res.ok||!/^https:\/\//.test(body.url||''))throw new Error(body.message||"Checkout isn't available right now.");
     location.href=body.url;
-  }catch(e){msg.textContent=e.message==='Failed to fetch'?"Checkout couldn't be reached. Try again.":e.message;buttons.forEach(x=>x.disabled=false)}
-}));
+  }catch(e){msg.textContent=e.message==='Failed to fetch'?"Checkout couldn't be reached. Try again.":e.message;cta.disabled=false}
+});

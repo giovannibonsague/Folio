@@ -171,6 +171,8 @@ function resize(percent) {
   page.style.fontSize = size / 100 * 17 + 'px';
   try { localStorage.setItem('folio_epub_size', size); } catch { /* private window */ }
 }
+// The text of each chapter, for reading a book without opening it.
+window.FolioBooks = { text: async (bytes, type) => (await (type === 'docx' ? parseDocx(bytes) : parse(bytes))).chapters.map(c => c.text) };
 window.openEPUB = async (file, dataUrl) => {
   const mine = ++run;
   viewer.classList.add('open', 'epub');
@@ -260,6 +262,8 @@ function highlightSelection() {
   // Overlapping highlights become one, so nothing is ever highlighted twice.
   start = Math.min(start, ...overlap.map(h => h.start)); end = Math.max(end, ...overlap.map(h => h.end));
   const made = { id: overlap[0]?.id || 'h' + Date.now(), text: textBetween(start, end).slice(0, 2000), color, start, end, createdAt: Date.now() };
+  const notes = overlap.map(h => h.note).filter(Boolean);
+  if (notes.length) made.note = notes.join('\n');
   save(n, [...list.filter(h => !overlap.includes(h)), made]);
   return true;
 }
@@ -273,6 +277,10 @@ page.addEventListener('click', e => {
   const pop = document.createElement('div');
   pop.id = 'hl-pop';
   const button = (label, act) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { closePop(); act(); }; pop.append(b); };
+  button(found.note ? 'Edit note' : 'Note', () => {
+    const note = askNote(found.note);
+    if (note !== null) save(n, listAt(n).map(h => h.id === found.id ? withNote(h, note) : h));
+  });
   button('Copy', () => navigator.clipboard?.writeText(found.text).then(() => toast('Copied')).catch(() => {}));
   button('Remove', () => save(n, listAt(n).filter(h => h.id !== found.id)));
   document.body.append(pop);

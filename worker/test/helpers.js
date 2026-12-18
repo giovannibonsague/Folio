@@ -72,10 +72,11 @@ export async function setup(overrides = {}) {
     env.DB.sql.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(hash, sub, expired ? Date.now() - 1 : Date.now() + 86400000);
     return t;
   }
-  async function call(path, { user = 'alice', method, body, auth, origin = 'https://site.test', raw, range } = {}) {
+  async function call(path, { user = 'alice', method, body, auth, origin = 'https://site.test', raw, range, ip } = {}) {
     const headers = { origin, authorization: auth ?? `Bearer ${await token(user)}` };
     if (raw) headers['content-length'] = String(raw.length);
     if (range) headers.range = range;
+    if (ip) headers['cf-connecting-ip'] = ip;
     const res = await handle(new Request('https://api.test' + path, { method: method || (body || raw ? (raw ? 'PUT' : 'POST') : 'GET'), headers, body: raw ?? (body && JSON.stringify(body)) }), env, fetcher);
     const isJson = (res.headers.get('content-type') || '').includes('json');
     return { status: res.status, body: res.status === 204 ? null : isJson ? await res.json() : new Uint8Array(await res.arrayBuffer()), headers: res.headers };

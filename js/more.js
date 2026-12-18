@@ -16,23 +16,47 @@ const svg = path => {
 const CLOCK = 'M8.5 3.5a6 6 0 100 12 6 6 0 000-12zM8.5 6.5v3l2 1.500M6.500 1.500h4';
 const QUOTE = 'M3 5h4v4H3zM7 9c0 2-1.500 3-3 3.500M10 5h4v4h-4zM14 9c0 2-1.500 3-3 3.500';
 
-// ── Focus timer: 25 minutes on, 5 off ──
+// ── Settings kept with the account, with a copy here so they apply straight away ──
+const PREFS = 'folio_prefs';
+const prefs = () => { try { return JSON.parse(localStorage.getItem(PREFS)) || {}; } catch { return {}; } };
+async function setPref(key, value) {
+  localStorage.setItem(PREFS, JSON.stringify({ ...prefs(), [key]: value }));
+  await dbSet(`users/${uid()}/profile/prefs/${key}`, value);
+}
+async function loadPrefs() {
+  const saved = (await dbGet(`users/${uid()}/profile/prefs`)) || {};
+  localStorage.setItem(PREFS, JSON.stringify(saved));
+}
+
+// ── Focus timer: a work block, then 5 minutes off ──
 // The end time is kept in this browser, so the timer carries on across pages.
 const WORK = 25 * 60000, BREAK = 5 * 60000, KEY = 'folio_focus';
+const length = () => Math.min(180, Math.max(1, Math.round(prefs().focus) || 25)) * 60000;
 const state = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 // What the timer should be at a given moment; credit is true when a work block has just been finished.
 function advance(s, now) {
-  if (!s || now < s.ends) return { next: s, credit: false };
+  if (!s || s.paused || now < s.ends) return { next: s, credit: false };
   if (s.phase === 'work') return { next: now < s.ends + BREAK ? { phase: 'break', ends: s.ends + BREAK, user: s.user } : null, credit: true };
   return { next: null, credit: false };
 }
 const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const save = s => s ? localStorage.setItem(KEY, JSON.stringify(s)) : localStorage.removeItem(KEY);
+const left = s => s.paused || s.ends - Date.now();
 function stop() { save(null); tick(); }
 function start() {
   if (state()) return toast('The focus timer is already running');
-  save({ phase: 'work', ends: Date.now() + WORK, user: uid() });
+  save({ phase: 'work', ends: Date.now() + length(), user: uid() });
   tick();
+}
+function toggle() {
+  const s = state();
+  if (!s) return start();
+  save(s.paused ? { phase: s.phase, ends: Date.now() + s.paused, user: s.user } : { ...s, paused: Math.max(1000, left(s)) });
+  tick();
+}
+function focusView() {
+  const s = state();
+  return s ? { running: true, paused: !!s.paused, phase: s.phase, time: clock(left(s)) } : { running: false, paused: false, phase: 'work', time: clock(length()) };
 }
 function tick() {
   let s = state();
@@ -47,13 +71,15 @@ function tick() {
       s = next;
     }
   }
+  window.dispatchEvent(new Event('folio-focus'));
   let pill = $('focus-pill');
-  if (!s) return pill?.remove();
+  // The dashboard has its own clock, so the floating one is for everywhere else.
+  if (!s || (curPage === 'dashboard' && !$('viewer')?.classList.contains('open'))) return pill?.remove();
   if (!pill) {
     pill = el('div', { id: 'focus-pill', role: 'timer' }, svg(CLOCK), el('span'), el('button', { class: 'btn btn-ghost', onclick: stop }, 'Stop'));
     document.body.append(pill);
   }
-  pill.children[1].textContent = (s.phase === 'work' ? 'Focus ' : 'Break ') + clock(s.ends - Date.now());
+  pill.children[1].textContent = (s.paused ? 'Paused ' : s.phase === 'work' ? 'Focus ' : 'Break ') + clock(left(s));
 }
 setInterval(tick, 1000);
 
@@ -85,31 +111,6 @@ async function workLeft(ids) {
   } catch { noCards = true; }
   return { pages, cards, unknown, noCards };
 }
-let drawing = 0;
-async function drawExam() {
-  if (curPage !== 'dashboard' || !uid()) return;
-  const mine = ++drawing;
-  const exam = await dbGet(`users/${uid()}/profile/exam`);
-  const ids = Object.values(exam?.files || {}).filter(id => allFiles.some(f => f.id === id));
-  const days = exam ? daysUntil(exam.date) : 0;
-  const work = exam && days > 0 && ids.length ? await workLeft(ids) : null;
-  if (mine !== drawing) return;
-  let box = $('exam');
-  if (!box) { box = el('section', { id: 'exam' }); document.querySelector('#page-dashboard .stat-row').before(box); }
-  const edit = el('button', { class: 'btn btn-ghost', onclick: () => editExam(exam) }, exam ? 'Edit' : 'Add exam date');
-  let title = 'Got an exam coming?', lines = ['Pick the date and Fabliau splits the work by day.'];
-  if (exam) {
-    title = days > 0 ? `${exam.name}: ${days} day${days === 1 ? '' : 's'} to go` : days === 0 ? `${exam.name} is today. Good luck.` : `${exam.name} has passed`;
-    lines = [];
-    if (work) {
-      const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-      lines.push('Today: about ' + count(share(work.pages, days), 'page') + (work.noCards ? '' : ' and ' + count(share(work.cards, days), 'card')));
-      if (work.unknown) lines.push(`${work.unknown} document${work.unknown === 1 ? " isn't" : "s aren't"} counted yet. Open once to include.`);
-      if (work.noCards) lines.push("Couldn't load your cards just now.");
-    } else if (days > 0) lines.push('Choose the documents to study.');
-  }
-  box.replaceChildren(el('div', { class: 'streak-text' }, el('strong', {}, title), ...lines.map(l => el('span', {}, l))), edit);
-}
 function modal(title, ...body) {
   $('more-modal')?.remove();
   const close = () => $('more-modal')?.remove();
@@ -130,7 +131,7 @@ function editExam(exam) {
   const boxes = allFiles.map(f => { const c = el('input', { type: 'checkbox', value: f.id }); c.checked = chosen.has(f.id); return c; });
   let close;
   const path = () => `users/${uid()}/profile/exam`;
-  const done = () => { close(); drawExam().catch(() => {}); };
+  const done = () => { close(); renderDash(); };
   const keep = el('button', { class: 'btn btn-primary', onclick: async () => {
     const files = boxes.filter(b => b.checked).map(b => b.value);
     if (!date.value || daysUntil(date.value) < 0) return toast('Pick a date from today on');
@@ -212,15 +213,24 @@ const tool = (id, label, path, run) => {
   const b = el('button', { class: 'icon-btn', id, title: label, 'aria-label': label, onclick: run }, svg(path));
   return b;
 };
-$('btn-line')?.after(tool('btn-focus', 'Focus timer (25 minutes)', CLOCK, start), tool('btn-cite', 'Cite this document', QUOTE, () => cite()));
-const basicDash = renderDash;
-let wait;
-renderDash = () => { basicDash(); clearTimeout(wait); wait = setTimeout(() => {
-  drawExam().catch(() => {});
-  if (!$('focus-start')) document.querySelector('#page-dashboard .stat-row')?.before(el('button', { id: 'focus-start', class: 'btn btn-ghost', onclick: start }, svg(CLOCK), 'Start 25 minute focus'));
-}, 450); };
+$('btn-line')?.after(tool('btn-focus', 'Focus timer', CLOCK, start), tool('btn-cite', 'Cite this document', QUOTE, () => cite()));
 const basicClose = closeViewer;
-closeViewer = () => { $('more-modal')?.remove(); basicClose(); setTimeout(() => drawExam().catch(() => {}), 500); };
+closeViewer = () => { $('more-modal')?.remove(); basicClose(); setTimeout(() => renderDash(), 500); };
 
-window.FolioMore = { advance, daysUntil, share, citation, WORK, BREAK };
+// ── Exam pacing reminder: once a day, when the app is opened ──
+async function remind() {
+  await loadPrefs();
+  if (!prefs().examAlerts) return;
+  const today = new Date().toDateString();
+  if (localStorage.getItem('folio_exam_alert') === today) return;
+  const exam = await dbGet(`users/${uid()}/profile/exam`);
+  const days = exam ? daysUntil(exam.date) : -1;
+  if (days < 0) return;
+  localStorage.setItem('folio_exam_alert', today);
+  toast(days ? `${exam.name}: ${days} day${days === 1 ? '' : 's'} to go` : `${exam.name} is today. Good luck.`);
+}
+const basicLoad = loadData;
+loadData = (...args) => { const result = basicLoad(...args); remind().catch(() => {}); return result; };
+
+window.FolioMore = { advance, daysUntil, share, citation, workLeft, editExam, prefs, setPref, toggle, stop, start, focusView, WORK, BREAK };
 })();

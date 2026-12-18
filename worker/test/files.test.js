@@ -75,3 +75,18 @@ test('total storage across all users is capped', async () => {
   await call('/api/files/a', { method: 'DELETE' });
   assert.equal((await call('/api/files/c', { raw: bytes(60) })).status, 200);
 });
+
+test('a failed upload leaves an existing file and its size record alone', async () => {
+  const { call, env } = await setup();
+  assert.equal((await call('/api/files/a', { raw: bytes(1000) })).status, 200);
+  const put = env.FILES.put;
+  env.FILES.put = async () => { throw new Error('storage down'); };
+  assert.equal((await call('/api/files/a', { raw: bytes(2000) })).status, 500);
+  assert.equal((await call('/api/files/b', { raw: bytes(10) })).status, 500);
+  env.FILES.put = put;
+  assert.equal(env.DB.sql.prepare("SELECT bytes FROM objects WHERE id = 'a'").get().bytes, 1000);
+  assert.equal(env.DB.sql.prepare("SELECT COUNT(*) AS n FROM objects WHERE id = 'b'").get().n, 0); // a new file leaves no record
+  const download = await call('/api/files/a');
+  assert.equal(download.status, 200);
+  assert.equal(download.body.length, 1000);
+});

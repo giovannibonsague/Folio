@@ -35,12 +35,12 @@ function toUser(u) {
 }
 function setUser(u) {
   currentUser = u ? toUser(u) : null;
-  store.set(USER, u ? JSON.stringify({ uid: u.uid, email: u.email, displayName: u.displayName || null }) : null);
+  store.set(USER, u ? JSON.stringify({ uid: u.uid, email: u.email, displayName: u.displayName || null, importing: !!u.importing }) : null);
   resolved = true;
   for (const cb of [...authListeners]) try { cb(currentUser); } catch (e) { console.error(e); }
 }
-function signedIn(r) { token = r.token; store.set(TOKEN, token); setUser(r.user); return { user: currentUser }; }
-function signedOut() { token = null; store.set(TOKEN, null); cache.clear(); setUser(null); }
+function signedIn(r) { token = r.token; store.set(TOKEN, token); kept.drop(); setUser(r.user); return { user: currentUser }; }
+function signedOut() { token = null; store.set(TOKEN, null); cache.clear(); kept.drop(); setUser(null); }
 
 export const auth = { get currentUser() { return currentUser; } };
 export function onAuthStateChanged(_auth, cb) {
@@ -127,6 +127,19 @@ export function push(r, value) {
   return Object.assign(p, child);
 }
 
+// ── Kept between pages ──
+// Every page of the app is its own document, so lists are remembered for this browser tab only.
+const KEPT = 'fabliau_kept:';
+const kept = {
+  get(path) { try { return sessionStorage.getItem(KEPT + path); } catch { return null; } },
+  set(path, json) { try { sessionStorage.setItem(KEPT + path, json); } catch {} }, // too big: just load it again
+  drop(path = '') {
+    try {
+      for (const k of Object.keys(sessionStorage)) if (k.startsWith(KEPT) && overlaps(k.slice(KEPT.length), path)) sessionStorage.removeItem(k);
+    } catch {}
+  },
+};
+
 // ── Live updates ──
 // Listeners refresh after this tab writes to an overlapping path, when another tab says it wrote,
 // and when the window comes back into focus.
@@ -139,10 +152,12 @@ async function refresh(l) {
     const json = JSON.stringify(snap.val());
     if (json === l.last) return;
     l.last = json;
+    kept.set(l.ref.path, json);
     l.cb(snap);
   } catch (e) { l.err?.(e); }
 }
 function changed(path, fromOtherTab = false) {
+  kept.drop(path);
   for (const l of listeners) if (overlaps(l.ref.path, path)) refresh(l);
   if (!fromOtherTab) channel?.postMessage(path);
 }
@@ -152,18 +167,25 @@ addEventListener('focus', () => { if (Date.now() - lastFocus > 30000) { lastFocu
 export function onValue(r, cb, err) {
   const l = { ref: r, cb, err, last: undefined };
   listeners.add(l);
+  // Show what this tab had a moment ago on the page before, then check it with the server.
+  const before = kept.get(r.path);
+  if (before !== null) { l.last = before; queueMicrotask(() => listeners.has(l) && cb(snapshot(r, JSON.parse(before)))); }
   refresh(l);
   return () => listeners.delete(l);
 }
 export const refreshAll = () => { for (const l of listeners) { l.last = undefined; refresh(l); } };
 
 // ── Start ──
-// Offline, the last signed-in user is kept so the offline library still opens.
+// A returning user is let straight in with the saved sign-in while the server is asked to confirm it,
+// so moving between pages doesn't wait. Offline, that saved user also opens the offline library.
 (async () => {
   if (!token) return setUser(null);
+  let saved = null;
+  try { saved = JSON.parse(store.get(USER)); } catch {}
+  if (saved) setUser(saved);
   try { setUser((await call('/api/auth/me')).user); }
   catch (e) {
     if (e.status === 401) signedOut();
-    else { const u = store.get(USER); setUser(u ? JSON.parse(u) : null); }
+    else if (!saved) setUser(null);
   }
 })();

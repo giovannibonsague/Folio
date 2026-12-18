@@ -9,22 +9,28 @@
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Fabliau — History</title>
+<meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0d0d10">
+<meta name="theme-color" content="#131316">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Source+Sans+3:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<link rel="expect" href="#nav-ready" blocking="render">
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/ai.css">
 <link rel="stylesheet" href="css/tools.css">
+<link rel="stylesheet" href="css/viewer.css">
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body data-page="history">
 <div id="main">
-  <div id="page-history" class="page active">
-    <div class="topbar"><h1>History</h1><button class="btn btn-ghost" onclick="clearHistory()" style="font-size:12px">Clear All</button></div>
-    <div class="history-scroll" id="history-content"></div>
+<div id="page-history" class="page active">
+    <header class="topbar">
+      <div class="crumb"><a class="wordmark" href="index.html">Fabliau</a><span class="slash m" aria-hidden="true">/</span><h1>History</h1><span class="slash d" aria-hidden="true">/</span><span class="sub" id="pg-sub"></span></div>
+      <div class="actions"><button class="btn btn-ghost" onclick="clearHistory()"><span data-ico="trash"></span>Clear All</button></div>
+    </header>
+    <div class="history-scroll"><div class="column" id="history-content"></div></div>
   </div>
-
 </div>
 
 <!-- BOOT: shown until Firebase reports whether someone is signed in -->
@@ -39,11 +45,16 @@ window._bootTimer=setTimeout(()=>{
   document.getElementById('boot-msg').textContent='This is taking longer than usual. Check your connection.';
   document.getElementById('boot-retry').style.display='';
 },10000);
+// Already signed in: no loading screen between pages.
+try{if(localStorage.getItem('fabliau_session'))document.getElementById('boot-screen').style.display='none'}catch(e){}
 </script>
 
 <script src="js/shared.js"></script>
+<div id="nav-ready" hidden></div>
 <script type="module" src="js/session.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/mac.js"></script>
 <script src="js/app.js"></script>
 <script src="js/ai-config.js"></script>
 <script src="js/files.js"></script>
@@ -58,5 +69,6 @@ window._bootTimer=setTimeout(()=>{
 <script src="js/more.js"></script>
 <script src="js/ai-text.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/vui.js"></script>
 </body>
 </html>

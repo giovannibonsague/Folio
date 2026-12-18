@@ -96,6 +96,92 @@ async function documentChunks() {
   return chunkCache.chunks;
 }
 
+// ── Book map: one short summary per section, so chat can answer questions about the whole book ──
+const MAP_KEY = id => `fabliau_map:${id}`;
+let bookMap = { id: null, entries: [] };   // entries: { label, from, summary }
+let mapping = false;
+function loadMap() {
+  if (bookMap.id === activeFileId) return bookMap;
+  bookMap = { id: activeFileId, entries: [] };
+  try { const saved = JSON.parse(localStorage.getItem(MAP_KEY(activeFileId)) || '[]'); if (Array.isArray(saved)) bookMap.entries = saved; } catch {}
+  return bookMap;
+}
+function saveMap() { try { localStorage.setItem(MAP_KEY(bookMap.id), JSON.stringify(bookMap.entries)); } catch {} }
+// Groups pages (or chapters, or slides) into sections of about 11,500 characters.
+async function mapPieces() {
+  const pieces = [];
+  let cur = null;
+  const flush = () => { if (cur && cur.text.trim().length >= 40) pieces.push(cur); cur = null; };
+  for (const c of await documentChunks()) {
+    if (cur && cur.text.length + c.text.length > 11500) flush();
+    if (!cur) cur = { from: c.n, to: c.n, text: '' };
+    cur.to = c.n; cur.text += c.text + '\n';
+  }
+  flush();
+  const u = unit();
+  return pieces.map(p => ({ from: p.from, text: p.text, label: p.from === p.to ? `${u} ${p.from}` : `${u}s ${p.from}-${p.to}` }));
+}
+const mapCredits = n => Math.ceil(n / 10);
+function drawMapBar(note) {
+  const bar = $('ai-map'); if (!bar) return;
+  const m = loadMap();
+  bar.replaceChildren();
+  if (note) { bar.append(h('span', {}, note)); return; }
+  if (m.entries.length) {
+    bar.append(h('span', {}, icon('spark', 12), ` Book map ready · ${m.entries.length} sections. Questions about the whole book now work.`));
+    return;
+  }
+  bar.append(h('span', {}, 'Asking about the whole book works best after mapping it once.'),
+    h('button', { type: 'button', class: 'ai-pick', onclick: runMap }, 'Map this book'));
+}
+async function runMap() {
+  if (mapping) return;
+  mapping = true;
+  const mine = session, id = activeFileId;
+  try {
+    if (!API) await api('');
+    if (!usage?.chat) setUsage(await api('/api/ai/usage'));
+    if (!usage.chat) throw Object.assign(new Error('Mapping a book is included with Pro and Ultra.'), { upgrade: usage.upgrade });
+    drawMapBar('Reading the book…');
+    const pieces = await mapPieces();
+    if (!pieces.length) throw new Error('No readable text found. If this is a scan, tap “Read all pages” at the top of the document first.');
+    const need = mapCredits(pieces.length), left = usage.limit - usage.used;
+    if (need > left) throw new Error(`Mapping this book needs about ${pct(need / usage.limit * 100)}% of this month's AI, and only ${pct(left / usage.limit * 100)}% is left.`);
+    const found = [];
+    for (let i = 0; i < pieces.length; i += 30) {
+      if (activeFileId !== id) return;
+      drawMapBar(`Mapping the book… ${Math.min(i, pieces.length)} of ${pieces.length} sections`);
+      const batch = pieces.slice(i, i + 30);
+      const res = await api('/api/ai/study', { body: { action: 'map_book', documentId: id, pieces: batch.map(p => ({ label: p.label, text: p.text })) } });
+      if (res.usage) setUsage(res.usage);
+      const from = Object.fromEntries(batch.map(p => [p.label, p.from]));
+      found.push(...res.result.map(r => ({ label: r.label, from: from[r.label] ?? 1, summary: r.summary })));
+    }
+    if (activeFileId !== id) return;
+    bookMap = { id, entries: found };
+    saveMap();
+    if (mine === session) drawMapBar();
+    toast(`Book map ready: ${found.length} sections`);
+  } catch (e) {
+    if (activeFileId === id) { drawMapBar(); showError(e); }
+  } finally { mapping = false; }
+}
+const BROAD = /\b(whole|entire|overall|throughout|summar\w*|outline|chapters?|themes?|main (?:idea|point|argument|character|topic)s?|this (?:book|document|text|paper|article)|about|plot|story|conclusion|structure|overview|compare)\b/i;
+// Summaries to send with a question: all of them (spread evenly if there are too many) for broad questions,
+// otherwise just the few that match the question.
+function mapChunks(question, room) {
+  const m = loadMap();
+  if (!m.entries.length || room < 800) return [];
+  const all = m.entries.map(e => ({ n: e.from, text: `Summary of ${e.label.toLowerCase()}: ${e.summary}` }));
+  if (!BROAD.test(question)) return AIText.search(all, question, Math.min(2500, Math.floor(room / 4)));
+  const budget = Math.floor(room * 0.6);
+  const per = Math.max(...all.map(c => c.text.length));
+  const fit = Math.max(1, Math.floor(budget / per));
+  if (all.length <= fit) return all;
+  const step = all.length / fit;
+  return Array.from({ length: fit }, (_, i) => all[Math.floor(i * step)]);
+}
+
 // ── Panel ──
 function build() {
   const trigger = h('button', { id: 'ai-btn', class: 'ai-btn', onclick: () => open('chat_document') }, icon('spark', 14), 'AI Study');
@@ -196,8 +282,8 @@ async function buildForm(mine) {
       run();
     } });
     const send = h('button', { id: 'ai-run', class: 'btn btn-primary', 'aria-label': 'Send', title: 'Send', onclick: run }, icon('send'));
-    form.append(h('div', { id: 'ai-attach', class: 'ai-attach' }), h('div', { class: 'ai-composer' }, box, send), h('div', { class: 'ai-hint' }, 'Enter to send, Shift+Enter for a new line'));
-    if (mine === session) { $('ai-form').replaceChildren(form); drawAttached(); }
+    form.append(h('div', { id: 'ai-map', class: 'ai-map' }), h('div', { id: 'ai-attach', class: 'ai-attach' }), h('div', { class: 'ai-composer' }, box, send), h('div', { class: 'ai-hint' }, 'Enter to send, Shift+Enter for a new line'));
+    if (mine === session) { $('ai-form').replaceChildren(form); drawAttached(); drawMapBar(); }
     return;
   } else {
     const scope = h('select', { id: 'ai-scope' });
@@ -430,10 +516,12 @@ async function sendChat() {
     const previous = [...target.messages].reverse().find(m => m.role === 'user')?.text || '';
     // Highlighted passages go first, then the best matching text around them.
     const marked = refs.map(r => ({ n: r.page, text: `The reader highlighted this passage: "${r.text}"` }));
-    const room = max - marked.reduce((sum, c) => sum + c.text.length, 0);
+    const room0 = max - marked.reduce((sum, c) => sum + c.text.length, 0);
+    const mapped = mapChunks(`${question} ${previous}`.trim(), room0);
+    const room = room0 - mapped.reduce((sum, c) => sum + c.text.length, 0);
     const found = room > 1500 ? AIText.search(await documentChunks(), `${question} ${previous} ${quote.slice(0, 500)}`, room) : [];
-    const picked = [...marked, ...found];
-    if (!picked.length) throw new Error('No readable text found. Scanned pages have no text to read.');
+    const picked = [...marked, ...mapped, ...found];
+    if (!picked.length) throw new Error('No readable text found. If this is a scan, tap “Read all pages” at the top of the document first.');
     if (activeFileId !== documentId) return;
     status('Thinking…');
     const res = await api('/api/ai/study', { body: {
@@ -534,7 +622,7 @@ showSelectionToolbar = function (sel) {
 };
 
 const originalClose = closeViewer;
-closeViewer = function () { session++; close(); originalClose(); redrawAIPage?.(); };
+closeViewer = function () { session++; close(); originalClose(); setTimeout(() => redrawAIPage?.(), 400); };
 
 // ── Cloud flashcard decks (only once the backend is configured) ──
 let deckChoice = null, deckId = null;
@@ -611,67 +699,268 @@ if (API) {
 }
 
 // ── AI Study page (sidebar) ──
-function openWhenLoaded(documentId, opts) {
-  openFileById(documentId).then(() => {
-    // The viewer fills in the open document asynchronously.
-    let tries = 0;
-    const timer = setInterval(() => {
-      const ready = activeFileId === documentId && total() > 0;
-      if (ready) { clearInterval(timer); open('chat_document', opts); }
-      else if (++tries > 100) clearInterval(timer);
-    }, 150);
-  }).catch(() => toast("Couldn't open that file"));
+// Ask, make cards or summarise a document from here, without opening it first.
+const PAGE_TABS = { ask: ['Ask with citations', 'Ask'], cards: ['Generate flashcards', 'Flashcards'], sum: ['Summarize themes', 'Summarize'] };
+let redrawAIPage = null;
+const view = { tab: 'ask', fileId: null, chat: null, pending: '', error: null, result: null, working: '' };
+
+// The text of every page: from the copy kept on this device, or read from the document once.
+const textCache = new Map();
+async function pagesFor(file, say) {
+  if (textCache.has(file.id)) return textCache.get(file.id);
+  const local = window.FolioOffline?.local;
+  let pages = await local?.get('text/' + file.id);
+  if (!pages?.some(Boolean)) {
+    say(`Reading ${file.name}…`);
+    const data = await fileDataUrl(file);
+    if (!data) throw new Error("This document couldn't be loaded.");
+    const bytes = Uint8Array.from(atob(data.slice(data.indexOf(',') + 1)), c => c.charCodeAt(0));
+    if (file.type === 'pdf') {
+      const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
+      pages = [];
+      for (let n = 1; n <= doc.numPages; n++) {
+        const content = await (await doc.getPage(n)).getTextContent();
+        pages.push(content.items.map(i => i.str + (i.hasEOL ? ' ' : '')).join('').replace(/\s+/g, ' ').trim());
+      }
+      doc.destroy();
+    } else if (file.type === 'pptx') {
+      const zip = await JSZip.loadAsync(bytes);
+      const slides = Object.keys(zip.files).filter(k => /^ppt\/slides\/slide\d+\.xml$/.test(k)).sort((a, b) => a.match(/\d+/)[0] - b.match(/\d+/)[0]);
+      pages = [];
+      for (const name of slides) pages.push(slideText(await zip.files[name].async('string')));
+    } else pages = await FolioBooks.text(bytes, file.type);
+    await local?.put('text/' + file.id, pages).catch(() => {});
+  }
+  textCache.set(file.id, pages);
+  return pages;
 }
-async function renderAIPage() {
+const pageUnit = file => ({ pptx: 'Slide', epub: 'Chapter', docx: 'Section' })[file?.type] || 'Page';
+const citeLabel = (file, n) => file?.type === 'pdf' ? `p. ${n}` : `${pageUnit(file).toLowerCase()} ${n}`;
+const chosenFile = () => allFiles.find(f => f.id === view.fileId);
+const ico = name => h('span', { 'data-ico': name });
+
+// The answer as formatted text, with each citation turned into a button that opens that page.
+function cited(markdown, file) {
+  const body = h('div', { class: 'ai-md' }), cites = [];
+  AIText.renderMarkdown(body, markdown);
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT), nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const parts = node.textContent.split(/(\[(?:Page|Slide) \d+\])/);
+    if (parts.length > 1) node.replaceWith(...parts.map(part => {
+      const m = /^\[(?:Page|Slide) (\d+)\]$/.exec(part);
+      if (!m) return part;
+      if (!cites.includes(+m[1])) cites.push(+m[1]);
+      return h('button', { type: 'button', class: 'ai-cite', onclick: () => FolioStudy.openAt(file.id, +m[1]) }, citeLabel(file, +m[1]));
+    }));
+  }
+  return { body, cites: cites.sort((a, b) => a - b) };
+}
+function answerCard(markdown, file, title, question) {
+  const { body, cites } = cited(markdown, file);
+  const foot = h('div', { class: 'cites' }, ...(cites.length ? [h('span', { class: 'd-only' }, 'Citations:'),
+    ...cites.map(n => h('button', { type: 'button', onclick: () => FolioStudy.openAt(file.id, n) }, citeLabel(file, n)))] : []));
+  const save = h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => {
+    save.disabled = true;
+    try {
+      const back = markdown.replace(/\[(?:Page|Slide) \d+\]|\*\*|`|^#+\s*/gm, '').trim().slice(0, 500);
+      await FolioStudy.addCard(file, question.slice(0, 500), back);
+      save.textContent = 'Saved to Review';
+    } catch (e) { save.disabled = false; e.code === 'deck_limit' ? FolioPlan.upsell(e.message, 'Pro') : toast(e.message); }
+  } }, ico('cards'), question ? 'Save as flashcard' : '');
+  const note = h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => {
+    note.disabled = true;
+    try {
+      await dbPush(`users/${uid()}/notes`, { title: title.slice(0, 120), body: markdown, text: markdown, fileId: file.id, fileName: file.name, page: null, type: 'note', createdAt: Date.now() });
+      note.textContent = 'Saved to Notes';
+    } catch { note.disabled = false; toast("Couldn't save the note"); }
+  } }, 'Save to Notes');
+  return h('article', { class: 'card answer' },
+    h('div', { class: 'answer-head' }, h('span', {}, ico('spark'), title), h('span', { class: 'mono d-only' }, file?.name || '')),
+    body, h('div', { class: 'answer-foot' }, foot, h('div', { class: 'row-btns' }, note, question && file ? save : null)));
+}
+
+function paintMeter() {
+  const pill = $('ai-left');
+  if (!pill || !usage) return;
+  const left = Math.max(0, usage.limit - usage.used);
+  pill.hidden = false;
+  pill.replaceChildren(h('span', { class: 'd-only' }, `${left} / ${usage.limit} actions left`), h('span', { class: 'm' }, `${left} left`));
+  pill.title = `${usage.tier[0].toUpperCase() + usage.tier.slice(1)} plan, this month`;
+}
+
+async function askPage(question) {
+  const file = chosenFile();
+  if (busy) return;
+  if (!file) return toast('Choose a document first');
+  busy = true;
+  const target = view.chat || (view.chat = { id: null, documentId: file.id, fileName: file.name, title: '', createdAt: Date.now(), updatedAt: Date.now(), messages: [] });
+  view.pending = question; view.error = null; view.working = 'Thinking…';
+  drawPage();
+  const say = text => { view.working = text; const n = document.querySelector('#ai-page .thinking span'); if (n) n.textContent = text; };
+  try {
+    if (!usage?.chat) setUsage(await api('/api/ai/usage'));
+    if (!usage.chat) throw Object.assign(new Error('Ask with citations is included with Pro and Ultra.'), { upgrade: usage.upgrade });
+    const previous = [...target.messages].reverse().find(m => m.role === 'user')?.text || '';
+    const pages = await pagesFor(file, say);
+    const found = AIText.search(AIText.chunk(pages.map((text, i) => ({ n: i + 1, text }))), `${question} ${previous}`, usage.tier === 'ultra' ? 23000 : 11000);
+    if (!found.length) throw new Error('No readable text found. If this is a scan, tap “Read all pages” at the top of the document first.');
+    say('Thinking…');
+    const res = await api('/api/ai/study', { body: {
+      action: 'chat_document', documentId: file.id, userQuery: question,
+      history: target.messages.slice(-6).map(m => ({ role: m.role, text: m.text.slice(0, 600) })),
+      chunks: found.map(c => ({ [file.type === 'pptx' ? 'slide' : 'page']: c.n, text: c.text })),
+    } });
+    target.messages.push({ role: 'user', text: question }, { role: 'ai', text: res.result });
+    target.messages.splice(0, Math.max(0, target.messages.length - 100));
+    target.title ||= question.slice(0, 80);
+    target.updatedAt = Date.now();
+    await saveChat(target);
+  } catch (e) {
+    view.error = e; view.retry = question;
+  }
+  busy = false; view.pending = ''; view.working = '';
+  paintMeter(); drawPage();
+}
+
+async function makePage(kind, fields) {
+  const file = chosenFile();
+  if (busy) return;
+  if (!file) return toast('Choose a document first');
+  busy = true; view.error = null; view.result = null; view.working = 'Reading the document…';
+  drawPage();
+  try {
+    const pages = await pagesFor(file, () => {});
+    const from = Math.max(1, Math.min(pages.length, Math.floor(fields.from) || 1));
+    const to = Math.max(from, Math.min(pages.length, Math.floor(fields.to) || pages.length));
+    const count = kind === 'cards' ? Math.max(1, Math.min(Math.floor(fields.count) || 10, maxCards() || 1)) : 0;
+    const room = MAX * Math.max(1, Math.ceil(count / 10));
+    let text = '', last = from - 1;
+    for (let n = from; n <= to && text.length <= room; n++, last++) if (pages[n - 1]) text += `${pageUnit(file)} ${n}\n${pages[n - 1]}\n\n`;
+    if (text.length < 40) throw new Error('Not enough readable text there. Try a longer section.');
+    const body = { action: kind === 'cards' ? 'generate_flashcards' : 'summarize_section', documentId: file.id, contextText: text.slice(0, room + 1) };
+    if (kind === 'cards') {
+      body.targetCount = count;
+      const { decks } = await api('/api/decks');
+      const deck = decks.find(d => d.documentId === file.id);
+      deck ? body.deckId = deck.id : body.newDeckName = file.name.slice(0, 80);
+    }
+    view.working = 'Thinking…'; drawPage();
+    const res = await api('/api/ai/study', { body });
+    view.result = { kind, fileId: file.id, res, cut: text.length > room ? last : 0 };
+  } catch (e) { view.error = e; view.retry = ''; }
+  busy = false; view.working = '';
+  paintMeter(); drawPage();
+}
+
+function errorCard(e) {
+  return h('div', { class: 'card ai-panel-card', role: 'alert' }, h('span', {}, e.message),
+    e.upgrade ? h('div', { class: 'row' }, h('a', { class: 'btn btn-primary', href: e.upgrade.url || 'pricing.html' }, `See ${e.upgrade.tier === 'pro' ? 'Pro' : 'Ultra'}`)) : null);
+}
+const thinking = () => h('div', { class: 'thinking', role: 'status' }, h('div', { class: 'spinner' }), h('span', {}, view.working));
+
+function drawThread(out) {
+  const file = chosenFile();
+  if (view.tab === 'ask') {
+    const messages = view.chat?.messages || [];
+    messages.forEach((m, i) => out.append(m.role === 'user' ? h('div', { class: 'bubble' }, m.quote ? `“${m.quote}”\n` : '', m.text)
+      : answerCard(m.text, file, 'Fabliau AI · Cited answer', messages[i - 1]?.text || '')));
+    if (view.pending) out.append(h('div', { class: 'bubble' }, view.pending));
+  } else if (view.result?.fileId === view.fileId && view.result.kind === view.tab) {
+    const { res, cut } = view.result;
+    if (view.tab === 'sum') out.append(answerCard(res.result, file, 'Fabliau AI · Summary', ''));
+    else out.append(h('article', { class: 'card answer' },
+      h('div', { class: 'answer-head' }, h('span', {}, ico('spark'), res.deck.added ? `${res.deck.added} cards added` : 'Already in your deck'), h('span', { class: 'mono d-only' }, res.deck.name)),
+      ...res.result.map(c => h('div', { class: 'ai-md' }, h('p', {}, h('strong', {}, c.front)), h('p', {}, c.back))),
+      h('div', { class: 'answer-foot' }, h('span', { class: 'muted' }, cut ? `Long selection: used up to ${pageUnit(file).toLowerCase()} ${cut}.` : ''), h('a', { class: 'btn btn-primary', href: 'review.html' }, 'Review now'))));
+  }
+  if (view.working) out.append(thinking());
+  if (view.error) out.append(errorCard(view.error));
+}
+
+function drawPage() {
   const root = $('ai-page');
   if (!root || !window._CU) return;
-  const meter = h('div', { class: 'ai-page-card ai-meter' }, 'Checking your AI…');
-  api('/api/ai/usage').then(u => {
-    setUsage(u);
-    const fill = h('i'); fill.style.width = Math.min(100, u.used / u.limit * 100) + '%';
-    meter.replaceChildren(h('div', {}, meterText(u)),
-      h('div', { class: 'ai-bar' }, fill), ...(u.upgrade ? [h('a', { href: 'pricing.html' }, 'Upgrade for more AI')] : []));
-  }).catch(e => { meter.textContent = e.message; });
-
-  const start = h('button', { id: 'ai-page-pick', class: 'btn btn-primary', onclick: async () => {
-    const id = await FolioPicker.files();
-    if (!id) return;
-    chat = null;
-    openWhenLoaded(id, { fresh: true });
-  } }, icon('spark', 14), 'Choose a document');
-  const list = h('div', { class: 'ai-history' }, h('p', { class: 'ai-empty' }, 'Loading your chats…'));
-  root.replaceChildren(meter,
-    h('div', { class: 'sec-title' }, 'Chat with a document'),
-    h('div', { class: 'ai-page-start' }, start),
-    h('div', { class: 'sec-title' }, 'Chat history'), list);
-
-  const ref = _FB.ref(_FB.db, `users/${uid()}/files`);
-  const files = new Promise(done => _FB.onValue(ref, () => setTimeout(done)));
-
-  async function draw() {
-    let chats;
-    try { chats = await savedChats(); } catch { list.replaceChildren(h('p', { class: 'ai-empty' }, "Couldn't load your chats.")); return; }
-    await files;
-    list.replaceChildren(...(chats.length ? chats.map(c => {
-      const exists = allFiles.some(f => f.id === c.documentId);
-      const transcript = h('div', { class: 'ai-transcript' });
-      transcript.hidden = true;
-      return h('div', {}, h('div', { class: 'ai-hrow' },
-        h('button', { class: 'ai-hopen', onclick: () => {
-          if (exists) return openWhenLoaded(c.documentId, { chatId: c.id });
-          if (!transcript.childNodes.length) transcript.append(...c.messages.map(m => h('div', { class: `ai-msg ${m.role === 'user' ? 'user' : 'bot'}` }, m.text)));
-          transcript.hidden = !transcript.hidden;
-        } }, h('strong', {}, c.title || 'Chat'), h('span', {}, `${c.fileName}${exists ? '' : ' (file deleted)'} · ${when(c.updatedAt)}`)),
-        h('button', { class: 'ai-x', 'aria-label': 'Delete chat', title: 'Delete chat', onclick: async () => {
-          if (!confirm('Delete this chat?')) return;
-          try { await dbDel(chatPath(c.id)); if (chat?.id === c.id) chat = null; await draw(); } catch { toast("Couldn't delete the chat"); }
-        } }, icon('close', 13))), transcript);
-    }) : [h('p', { class: 'ai-empty' }, 'No chats yet. Pick a document above and ask it a question.')]));
+  const file = chosenFile();
+  const source = h('select', { class: 'sel', 'aria-label': 'Source document', onchange: () => choose(source.value) },
+    ...(allFiles.length ? allFiles.map(f => option(f.id, f.name)) : [option('', 'No documents yet')]));
+  source.value = view.fileId || '';
+  const top = h('div', { class: 'card ai-source' }, h('label', {}, 'Source'), source,
+    h('div', { class: 'ai-tabs', role: 'group' }, ...Object.entries(PAGE_TABS).map(([key, [long, short]]) =>
+      h('button', { type: 'button', class: 'btn btn-ghost' + (view.tab === key ? ' on' : ''), 'aria-pressed': String(view.tab === key), onclick: () => { view.tab = key; view.error = null; drawPage(); } },
+        h('span', { class: 'd-only' }, long), h('span', { class: 'm' }, short)))));
+  const thread = h('div', { class: 'thread' });
+  drawThread(thread);
+  const parts = [top, thread];
+  if (!allFiles.length) {
+    parts.push(h('div', { class: 'card ai-panel-card' }, h('span', {}, 'Add a document to study it here.'),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn btn-primary', onclick: () => openUpload('any') }, 'Add file'))));
+  } else if (view.tab === 'ask') {
+    const box = h('textarea', { id: 'ai-page-q', rows: '1', maxlength: '1000', placeholder: `Ask a question about ${file?.name || 'your document'}…`, 'aria-label': 'Your question' });
+    box.value = view.error && view.retry ? view.retry : view.draft || '';
+    box.oninput = () => { view.draft = box.value; };
+    const send = () => { const q = box.value.trim(); if (!q) return box.focus(); view.draft = ''; askPage(q); };
+    box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+    if (!view.chat?.messages.length && !view.pending) {
+      parts.push(h('div', { class: 'try' }, h('span', { class: 'eyebrow' }, 'Try asking:'),
+        ...['What is the main argument?', 'Which key terms should I know?'].map(q => h('button', { type: 'button', class: 'fchip', onclick: () => askPage(q) }, q))));
+    }
+    parts.push(h('div', { class: 'card ask' }, box, h('button', { type: 'button', class: 'btn btn-primary', 'aria-label': 'Ask', onclick: send, ...(busy ? { disabled: '' } : {}) }, h('span', { class: 'd-only' }, 'Ask'), ico('arrow'))));
+  } else {
+    const from = h('input', { class: 'form-input', type: 'number', min: '1', value: '1' });
+    const to = h('input', { class: 'form-input', type: 'number', min: '1', placeholder: 'End' });
+    const count = h('input', { class: 'form-input', type: 'number', min: '1', max: String(maxCards()), value: '10' });
+    const name = pageUnit(file).toLowerCase();
+    parts.push(h('div', { class: 'card ai-panel-card' },
+      h('span', { class: 'muted' }, view.tab === 'cards' ? 'Make flashcards from these pages. They go into this document’s deck.' : 'Get the main themes of these pages, with citations.'),
+      h('div', { class: 'row' }, h('label', {}, `From ${name}`), from, h('label', {}, 'to'), to, ...(view.tab === 'cards' ? [h('label', {}, 'Cards'), count] : [])),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn btn-primary', onclick: () => makePage(view.tab, { from: +from.value, to: +to.value, count: +count.value }), ...(busy ? { disabled: '' } : {}) },
+        ico('spark'), view.tab === 'cards' ? 'Generate flashcards' : 'Summarize'))));
   }
-  await draw();
-  redrawAIPage = draw;
+  if (view.chats?.length) {
+    parts.push(h('section', { class: 'block' }, h('div', { class: 'block-head ruled' }, h('h2', { class: 'eyebrow' }, 'Saved chats'),
+      h('button', { type: 'button', class: 'link strong', onclick: () => { view.chat = null; view.tab = 'ask'; view.error = null; drawPage(); $('ai-page-q')?.focus(); } }, '+ New chat')),
+      h('div', { class: 'ai-saved' }, ...view.chats.slice(0, 12).map(c => h('div', { class: 'ai-hrow' },
+        h('button', { type: 'button', class: 'ai-hopen', onclick: () => { view.tab = 'ask'; view.fileId = c.documentId; view.chat = c; view.error = null; drawPage(); scrollTo(0, 0); root.closest('.acct-scroll')?.scrollTo({ top: 0, behavior: 'smooth' }); } },
+          h('strong', {}, c.title || 'Chat'), h('span', {}, `${c.fileName} · ${when(c.updatedAt)}`)),
+        h('button', { type: 'button', class: 'ai-x', 'aria-label': 'Delete chat', title: 'Delete chat', onclick: async () => {
+          if (!confirm('Delete this chat?')) return;
+          try { await dbDel(chatPath(c.id)); if (view.chat?.id === c.id) view.chat = null; view.chats = view.chats.filter(x => x.id !== c.id); drawPage(); } catch { toast("Couldn't delete the chat"); }
+        } }, ico('x')))))));
+  }
+  root.replaceChildren(...parts);
 }
-let redrawAIPage = null;
+
+function choose(id) {
+  view.fileId = id;
+  view.chat = view.chats?.find(c => c.documentId === id) || null;
+  view.error = null; view.result = null; view.draft = '';
+  drawPage();
+}
+async function renderAIPage() {
+  if (!$('ai-page') || !window._CU) return;
+  api('/api/ai/usage').then(u => { setUsage(u); paintMeter(); }).catch(e => toast(e.message));
+  const ref = _FB.ref(_FB.db, `users/${uid()}/files`);
+  await new Promise(done => _FB.onValue(ref, () => setTimeout(done)));
+  const load = async () => {
+    try { view.chats = await savedChats(); } catch { view.chats = []; toast("Couldn't load your chats"); }
+    const asked = new URLSearchParams(location.search).get('doc');
+    if (!allFiles.some(f => f.id === view.fileId)) {
+      view.fileId = [asked, view.chats[0]?.documentId, allFiles[0]?.id].find(id => allFiles.some(f => f.id === id)) || null;
+      view.chat = null;
+    }
+    view.chat = view.chats.find(c => c.id === view.chat?.id) || view.chats.find(c => c.documentId === view.fileId) || view.chat;
+    drawPage();
+  };
+  drawPage();
+  await load();
+  redrawAIPage = load;
+}
+// Redraw when the library changes underneath, e.g. after an upload.
+if ($('ai-page')) {
+  const basicCounts = updateCounts;
+  updateCounts = () => { basicCounts(); if (redrawAIPage && !busy) redrawAIPage(); };
+}
 
 build();
 if (curPage === 'account' && API) {

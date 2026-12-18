@@ -102,6 +102,8 @@ function addHighlight(wrap, rects, text, color) {
   boxes = join(boxes);
   const whole = joined.size || boxes.length !== wanted.length ? textUnder(wrap, boxes) || text : text;
   const highlight = { id: [...joined][0]?.id || 'h' + Date.now() + n, text: whole.slice(0, 2000), color, rects: boxes.map(b => toPart(b, box)), createdAt: Date.now(), ...(lang ? { lang } : {}) };
+  const notes = [...joined].map(h => h.note).filter(Boolean);
+  if (notes.length) highlight.note = notes.join('\n');
   savePage(n, [...list.filter(h => !joined.has(h)), highlight]);
   return true;
 }
@@ -190,6 +192,9 @@ const allHighlights = () => Object.keys(annotations || {}).map(Number).filter(Bo
   .flatMap(n => listOf(n).map(h => ({ ...h, page: n }))).sort((a, b) => a.page - b.page || a.rects[0].y - b.rects[0].y);
 
 function closePop() { document.getElementById('hl-pop')?.remove(); }
+// A margin note kept on a highlight; an empty one removes it, Cancel leaves it alone.
+const askNote = old => prompt('Margin note for this highlight', old || '')?.trim().slice(0, 2000) ?? null;
+const withNote = ({ note: _, ...h }, note) => note ? { ...h, note } : h;
 document.getElementById('vca').addEventListener('click', e => {
   closePop();
   const wrap = e.target.closest('.pdf-page-wrap');
@@ -202,6 +207,10 @@ document.getElementById('vca').addEventListener('click', e => {
   pop.id = 'hl-pop';
   const button = (label, act) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { closePop(); act(); }; pop.append(b); };
   button('Ask AI', () => window.FolioAI?.attach({ ...hit, page: n }));
+  button(hit.note ? 'Edit note' : 'Note', () => {
+    const note = askNote(hit.note);
+    if (note !== null) savePage(n, listOf(n).map(h => h.id === hit.id ? withNote(h, note) : h));
+  });
   button('Copy', () => navigator.clipboard?.writeText(hit.text).then(() => toast('Copied')).catch(() => {}));
   button('Remove', () => savePage(n, listOf(n).filter(h => h.id !== hit.id)));
   document.body.append(pop);

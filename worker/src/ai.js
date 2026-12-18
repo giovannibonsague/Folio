@@ -24,6 +24,10 @@ export function buildRequest(input) {
     format: jsonFormat('quiz', obj({ questions: { type: 'array', items: obj({
       question: str, options: { type: 'array', items: str }, correctIndex: { type: 'integer' }, explanation: str }) } })),
   };
+  if (action === 'summarize_piece') return {
+    system: `${BASE} Summarize this part of a book in at most two sentences and under 300 characters. Name the key people, ideas, events or terms. Plain text only, no lists.`,
+    user: material,
+  };
   if (action === 'summarize_section') return {
     system: `${BASE} Summarize in Markdown with exactly these headings: "## TL;DR" (two sentences), "## Key concepts" (bullets), "## Definitions and formulas" (bullets, or "None in this section").`,
     user: material,
@@ -38,6 +42,7 @@ export function parseResult(action, content, input) {
   const bad = () => new ApiError(502, 'bad_ai_output', 'The AI returned an unusable answer. You were not charged.');
   if (typeof content !== 'string' || !content.trim()) throw bad();
   if (action === 'summarize_section') return content.trim();
+  if (action === 'summarize_piece') return content.replace(/\s+/g, ' ').trim().slice(0, 400);
   if (action === 'chat_document') {
     // Drop citations that point at pages we never sent.
     return content.replace(/\[(Page|Slide) (\d+)\]/g, (m) => input.labels.has(m) ? m : '').trim();

@@ -1,5 +1,5 @@
 /* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
-// Study streak, search inside documents, and reading the text of scanned pages.
+// Daily goal, search inside documents, and reading the text of scanned pages.
 (() => {
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -9,17 +9,10 @@ const el = (tag, props = {}, ...kids) => {
   return node;
 };
 
-// ── Study streak and daily goal ──
+// ── Daily goal ──
 // One small number per day under profile/study: pages read plus cards answered.
 const GOAL = 10;
 const dayKey = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-');
-function streakOf(days, now = new Date()) {
-  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-  if (!days[dayKey(date)]) date.setDate(date.getDate() - 1); // today isn't over yet
-  let count = 0;
-  while (days[dayKey(date)]) { count++; date.setDate(date.getDate() - 1); }
-  return count;
-}
 let queue = Promise.resolve();
 function add(amount = 1) {
   const user = uid();
@@ -29,28 +22,6 @@ function add(amount = 1) {
   return queue;
 }
 const goal = async () => (await dbGet(`users/${uid()}/profile/goal`)) || GOAL;
-const FLAME = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.6 3.4-1.4 5-3 6.8C7.4 11 6 12.700 6 15.200a6 6 0 0012 0c0-2.3-1-4.200-2.4-5.7-.2 1.500-.9 2.4-2 2.900.6-3.600-.3-7.200-1.600-9.900z"/><path d="M12 21a2.8 2.8 0 01-2.800-2.800c0-1.700 1.500-2.700 2.800-4.200 1.300 1.500 2.800 2.500 2.800 4.200A2.8 2.8 0 0112 21z"/></svg>';
-async function drawStreak() {
-  if (curPage !== 'dashboard' || !uid()) return;
-  await queue;
-  const [days, target] = await Promise.all([dbGet(`users/${uid()}/profile/study`), goal()]);
-  const count = streakOf(days || {}), today = (days || {})[dayKey(new Date())] || 0;
-  let box = $('streak');
-  if (!box) { box = el('section', { id: 'streak' }); document.querySelector('#page-dashboard .stat-row').before(box); }
-  const icon = el('span', { class: 'streak-icon' + (today ? ' lit' : '') });
-  icon.innerHTML = FLAME;
-  const bar = el('i'); bar.style.width = Math.min(100, today / target * 100) + '%';
-  box.replaceChildren(icon,
-    el('div', { class: 'streak-text' },
-      el('strong', {}, count ? `${count} day streak` : 'Start a streak today'),
-      el('span', {}, today >= target ? `Daily goal reached (${today} of ${target})` : `${today} of ${target} pages or cards today`),
-      el('div', { class: 'cont-bar' }, bar)));
-}
-const basicDash = renderDash;
-let timer;
-renderDash = () => { basicDash(); clearTimeout(timer); timer = setTimeout(() => drawStreak().catch(() => {}), 300); };
-const basicClose = closeViewer;
-closeViewer = () => { basicClose(); setTimeout(() => drawStreak().catch(() => {}), 400); };
 
 // ── Text kept on this device for library search ──
 // Built from documents as they are opened, so searching never downloads anything.
@@ -114,7 +85,6 @@ async function searchLibrary() {
 }
 if ($('f-search')) {
   let wait;
-  $('f-search').placeholder = 'Search names and text…';
   $('f-search').addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(searchLibrary, 250); });
 }
 
@@ -145,22 +115,26 @@ function layWords(n, words) {
     if (natural) span.style.transform = `scaleX(${w.w * width / natural})`;
   }
 }
+async function readPage(doc, n) {
+  const worker = await engine();
+  const page = await doc.getPage(n), viewport = page.getViewport({ scale: 2 });
+  const canvas = el('canvas'); canvas.width = viewport.width; canvas.height = viewport.height;
+  await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+  const { data } = await worker.recognize(canvas, {}, { blocks: true });
+  return (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).flatMap(l => l.words).filter(w => w.text.trim())
+    .map(w => ({ t: w.text, x: w.bbox.x0 / canvas.width, y: w.bbox.y0 / canvas.height, w: (w.bbox.x1 - w.bbox.x0) / canvas.width, h: (w.bbox.y1 - w.bbox.y0) / canvas.height }));
+}
 async function recognise(n, button) {
   const doc = pdfDoc, id = activeFileId;
   button.disabled = true; button.textContent = 'Reading this page…';
   try {
-    const worker = await engine();
-    const page = await doc.getPage(n), viewport = page.getViewport({ scale: 2 });
-    const canvas = el('canvas'); canvas.width = viewport.width; canvas.height = viewport.height;
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-    const { data } = await worker.recognize(canvas, {}, { blocks: true });
-    const words = (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).flatMap(l => l.words).filter(w => w.text.trim())
-      .map(w => ({ t: w.text, x: w.bbox.x0 / canvas.width, y: w.bbox.y0 / canvas.height, w: (w.bbox.x1 - w.bbox.x0) / canvas.width, h: (w.bbox.y1 - w.bbox.y0) / canvas.height }));
+    const words = await readPage(doc, n);
     if (pdfDoc !== doc) return;
     if (!words.length) { button.textContent = 'No text found on this page'; return; }
     const scans = (await local()?.get('ocr/' + id)) || {};
     scans[n] = words;
     await local()?.put('ocr/' + id, scans);
+    scanText.set(id, scans);
     const pages = await local()?.get('text/' + id);
     if (pages) { pages[n - 1] = words.map(w => w.t).join(' '); await local().put('text/' + id, pages); }
     button.remove(); layWords(n, words);
@@ -173,11 +147,75 @@ async function scanned(n) {
   const saved = (await local()?.get('ocr/' + id))?.[n];
   if (id !== activeFileId || !wrap.isConnected) return;
   if (saved) return layWords(n, saved);
+  offerAll(id);
   if (wrap.querySelector('.ocr-btn')) return;
   const button = el('button', { class: 'btn btn-primary ocr-btn' }, 'Read text on this page');
   button.onclick = e => { e.stopPropagation(); recognise(n, button); };
   wrap.append(button);
 }
+// ── Reading a whole scanned document ──
+// Pages with no text are read one after another in the background. The words are kept on this device,
+// so AI Study, read aloud and library search can use them too.
+const scanText = new Map();   // document id -> { page: words }
+const wordsOf = ws => ws.map(w => w.t).join(' ');
+async function savedScans(id) {
+  if (!scanText.has(id)) scanText.set(id, (await local()?.get('ocr/' + id)) || {});
+  return scanText.get(id);
+}
+let batch = null;
+function chip(text, stop) {
+  let box = $('ocr-chip');
+  if (!text) return box?.remove();
+  if (!box) { box = el('div', { id: 'ocr-chip', role: 'status' }); $('viewer').append(box); }
+  box.replaceChildren(el('span', {}, text), ...(stop ? [el('button', { class: 'btn btn-ghost', onclick: stop }, 'Stop')] : []));
+}
+async function readAll() {
+  if (batch || activeFileType !== 'pdf') return;
+  const doc = pdfDoc, id = activeFileId, total = doc.numPages;
+  const run = batch = { stop: false };
+  $('ocr-offer')?.remove();
+  chip('Getting ready…', () => { run.stop = true; });
+  let done = 0, found = 0;
+  try {
+    const scans = await savedScans(id);
+    for (let n = 1; n <= total; n++) {
+      if (run.stop || pdfDoc !== doc) break;
+      if (scans[n]) continue;
+      const items = (await (await doc.getPage(n)).getTextContent()).items;
+      if (items.some(i => i.str.trim())) continue;        // already has real text
+      chip(`Reading page ${n} of ${total}…`, () => { run.stop = true; });
+      const words = await readPage(doc, n);
+      done++;
+      if (words.length) { scans[n] = words; found++; layWords(n, words); }
+      if (done % 5 === 0) await local()?.put('ocr/' + id, scans);
+    }
+    await local()?.put('ocr/' + id, scans);
+    const pages = await local()?.get('text/' + id);
+    if (pages) { for (const [n, w] of Object.entries(scans)) pages[n - 1] = wordsOf(w); await local().put('text/' + id, pages); }
+    if (pdfDoc === doc) toast(run.stop ? `Stopped. ${found} pages are readable so far.` : found ? `Done. ${found} pages are now readable.` : 'No text found on the pages.');
+  } catch (e) { toast(e.message || "Couldn't read the pages"); }
+  finally { batch = null; chip(''); }
+}
+function offerAll(id) {
+  if (batch || $('ocr-offer') || sessionStorage.getItem('fabliau_ocr_no:' + id)) return;
+  const box = el('div', { id: 'ocr-offer', role: 'status' },
+    el('span', {}, 'This looks like a scan. Read all pages so AI Study, read aloud and search work on it.'),
+    el('button', { class: 'btn btn-primary', onclick: () => readAll() }, 'Read all pages'),
+    el('button', { class: 'btn btn-ghost', 'aria-label': 'Not now', onclick: () => { try { sessionStorage.setItem('fabliau_ocr_no:' + id, '1'); } catch {} box.remove(); } }, 'Not now'));
+  $('viewer').append(box);
+}
+// AI Study and read aloud ask for page text by page number; give them the scanned words when a page has none.
+const pageText = ttsGetPageText;
+ttsGetPageText = async pg => {
+  const text = await pageText(pg);
+  if (text.trim() || activeFileType !== 'pdf') return text;
+  const words = (await savedScans(activeFileId))[pg];
+  return words ? wordsOf(words) : text;
+};
+window.FolioScan = { readAll };
+const closer = closeViewer;
+closeViewer = (...a) => { if (batch) batch.stop = true; $('ocr-offer')?.remove(); chip(''); return closer(...a); };
+
 const rendered = window.onPageRendered;
 window.onPageRendered = n => { rendered?.(n); scanned(n).catch(() => {}); };
 
@@ -224,7 +262,7 @@ showSelectionToolbar = sel => {
 const closeWithDefine = closeViewer;
 closeViewer = () => { closeDefine(); closeWithDefine(); };
 
-// ── Progress on each file ──
+// ── Time left in a document ──
 // Time left comes from the words still ahead when the text is on this device, otherwise from the page count.
 function timeLeft(type, at, pages) {
   if (at.page >= at.total) return 'Finished';
@@ -234,27 +272,5 @@ function timeLeft(type, at, pages) {
   if (!minutes) return '';
   return minutes < 60 ? `about ${minutes} min left` : `about ${Math.round(minutes / 60)} hr left`;
 }
-let progress = null;
-async function drawProgress() {
-  if (curPage !== 'files' || !uid()) return;
-  progress ||= dbGet(`users/${uid()}/progress`).catch(() => { progress = null; });
-  const all = (await progress) || {};
-  for (const card of document.querySelectorAll('#files-grid .file-card')) {
-    const id = /openFileById\('([^']+)'\)/.exec(card.getAttribute('onclick') || '')?.[1];
-    const at = all[id], file = allFiles.find(f => f.id === id);
-    if (!file || !at || !(at.total > 1)) continue;
-    const left = timeLeft(file.type, at, await local()?.get('text/' + id));
-    if (!card.isConnected || card.querySelector('.file-progress')) continue;
-    const percent = Math.min(100, Math.round(at.page / at.total * 100));
-    const bar = el('i'); bar.style.width = percent + '%';
-    card.querySelector('.file-card-info').append(el('div', { class: 'file-progress' },
-      el('div', { class: 'cont-bar' }, bar), el('span', {}, percent + '%' + (left ? ' · ' + left : ''))));
-  }
-}
-const basicFiles = renderFiles;
-renderFiles = () => { basicFiles(); drawProgress().catch(() => {}); };
-const closeWithProgress = closeViewer;
-closeViewer = () => { closeWithProgress(); progress = null; if (curPage === 'files') setTimeout(renderFiles, 600); };
-
-window.FolioExtras = { add, goal, streakOf, matches, timeLeft, wordOf, GOAL };
+window.FolioExtras = { add, goal, dayKey, matches, timeLeft, wordOf, GOAL };
 })();

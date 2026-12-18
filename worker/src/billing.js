@@ -4,6 +4,7 @@ import { purgeFiles } from './files.js';
 import { ApiError } from './util.js';
 import { getAccount } from './quota.js';
 import { removeAccount } from './accounts.js';
+import { firebaseErase } from './legacy.js';
 
 const GRACE = 3 * 86400000;
 const LIVE = ['active', 'trialing', 'past_due'];
@@ -124,7 +125,7 @@ export async function webhook(env, request, fetcher) {
 }
 
 // Ends billing first: if that fails nothing is deleted, so nobody keeps paying for a removed account.
-export async function deleteAccount(env, userId, fetcher) {
+export async function deleteAccount(env, userId, fetcher, password) {
   const mine = await record(env.DB, userId);
   if (mine?.customer_id) {
     await expireSessions(env, mine.customer_id, fetcher);
@@ -132,6 +133,8 @@ export async function deleteAccount(env, userId, fetcher) {
     for (const x of subs?.data || []) if (!ENDED.includes(x.status)) await stripe(env, fetcher, `subscriptions/${encodeURIComponent(x.id)}`, null, 'DELETE');
   } else if (mine?.subscription_id) await stripe(env, fetcher, `subscriptions/${encodeURIComponent(mine.subscription_id)}`, null, 'DELETE');
   await purgeFiles(env, userId);
+  const acct = await env.DB.prepare('SELECT email FROM accounts WHERE user_id = ?').bind(userId).first();
+  if (acct && password) await firebaseErase(env, userId, acct.email, password, fetcher);
   // The month's credit count stays, so deleting data can't be used to refill free credits.
   await env.DB.batch([
     ...['cards', 'decks', 'ai_cache', 'billing'].map(table => env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId)),

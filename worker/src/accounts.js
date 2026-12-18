@@ -42,11 +42,28 @@ const cleanName = n => String(n || '').trim().slice(0, 80);
 async function hit(db, bucket) {
   return (await db.prepare('INSERT INTO rate_windows (bucket, hits) VALUES (?, 1) ON CONFLICT(bucket) DO UPDATE SET hits = hits + 1 RETURNING hits').bind(bucket).first()).hits;
 }
-// Guards password guessing: per email and per address, per hour.
-async function limitTries(db, request, email, now) {
-  const hour = Math.floor(now / 3600000), ip = request.headers.get('cf-connecting-ip') || 'unknown';
-  if (await hit(db, `login:e:${email.toLowerCase()}:${hour}`) > 20 || await hit(db, `login:ip:${ip}:${hour}`) > 100)
-    throw new ApiError(429, 'too_many_attempts', 'Too many attempts. Try again in an hour.');
+async function hits(db, bucket) {
+  return (await db.prepare('SELECT hits FROM rate_windows WHERE bucket = ?').bind(bucket).first())?.hits || 0;
+}
+const tooMany = () => new ApiError(429, 'too_many_attempts', 'Too many attempts. Try again in an hour.');
+const windowOf = (request, email, now) => ({ hour: Math.floor(now / 3600000), ip: request.headers.get('cf-connecting-ip') || 'unknown', email: email.toLowerCase() });
+
+// Password guessing is limited by failed sign-ins only, and mainly per email AND address, so one person
+// failing from their own address can't lock the real owner out. Resets and sign-ups have buckets of their own.
+const LOGIN_LIMITS = { pair: 10, ip: 100, email: 200 };
+const loginBuckets = w => ({ pair: `login:ei:${w.email}:${w.ip}:${w.hour}`, ip: `login:ip:${w.ip}:${w.hour}`, email: `login:e:${w.email}:${w.hour}` });
+async function checkLogin(db, request, email, now) {
+  const b = loginBuckets(windowOf(request, email, now));
+  for (const k of Object.keys(b)) if (await hits(db, b[k]) >= LOGIN_LIMITS[k]) throw tooMany();
+}
+async function failLogin(db, request, email, now) {
+  const b = loginBuckets(windowOf(request, email, now));
+  for (const k of Object.keys(b)) await hit(db, b[k]);
+}
+// Every call counts: one address can sign up or ask for resets only so often, and one email only so many resets.
+async function limitCalls(db, request, email, now, kind, perEmail, perIp) {
+  const w = windowOf(request, email, now);
+  if (await hit(db, `${kind}:e:${w.email}:${w.hour}`) > perEmail || await hit(db, `${kind}:ip:${w.ip}:${w.hour}`) > perIp) throw tooMany();
 }
 
 async function newSession(db, userId, now) {
@@ -60,6 +77,10 @@ async function signedIn(env, row, now) {
 }
 
 // An account that only exists in Firebase so far is created here with the same uid, then its data is copied over.
+// Whether this Firebase account (or email) belonged to an account that was deleted here.
+const deletedId = (db, userId) => db.prepare('SELECT 1 FROM deleted_accounts WHERE user_id = ?').bind(userId).first();
+const deletedEmail = (db, email) => db.prepare('SELECT 1 FROM deleted_accounts WHERE email = ?').bind(email).first();
+
 async function adoptLegacy(env, found, password, now) {
   const row = { user_id: found.localId, email: found.email, name: found.displayName || null, ...(await hashPassword(password)), created_at: now };
   await env.DB.prepare('INSERT OR IGNORE INTO accounts (user_id, email, name, pw_hash, pw_salt, pw_iter, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -70,13 +91,14 @@ async function adoptLegacy(env, found, password, now) {
 
 export async function signup(env, request, body, fetcher, now = Date.now()) {
   const email = cleanEmail(body.email), password = checkPassword(body.password), name = cleanName(body.name);
-  await limitTries(env.DB, request, email, now);
+  await limitCalls(env.DB, request, email, now, 'signup', 20, 30);
   if (await env.DB.prepare('SELECT 1 FROM accounts WHERE email = ?').bind(email).first())
     throw new ApiError(409, 'email_taken', 'That email already has an account. Sign in instead.');
-  // Someone signing up again with their old Firebase account and password is simply signed in.
+  // Someone signing up again with their old Firebase account and password is simply signed in,
+  // unless they deleted that account: then it stays deleted and they start fresh.
   const legacy = await firebaseSignIn(env, email, password, fetcher);
-  if (legacy) return signedIn(env, await adoptLegacy(env, legacy, password, now), now);
-  if (await firebaseEmailTaken(env, email, fetcher))
+  if (legacy && !(await deletedId(env.DB, legacy.localId))) return signedIn(env, await adoptLegacy(env, legacy, password, now), now);
+  if (!(await deletedEmail(env.DB, email)) && await firebaseEmailTaken(env, email, fetcher))
     throw new ApiError(409, 'email_taken', 'That email already has an account. Sign in instead.');
   const row = { user_id: crypto.randomUUID().replace(/-/g, '').slice(0, 28), email, name: name || null, ...(await hashPassword(password)), created_at: now };
   await env.DB.prepare('INSERT INTO accounts (user_id, email, name, pw_hash, pw_salt, pw_iter, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -86,15 +108,16 @@ export async function signup(env, request, body, fetcher, now = Date.now()) {
 
 export async function login(env, request, body, fetcher, now = Date.now()) {
   const email = cleanEmail(body.email), password = String(body.password || '');
-  await limitTries(env.DB, request, email, now);
-  const wrong = new ApiError(400, 'wrong_password', 'Email or password is incorrect.');
+  await checkLogin(env.DB, request, email, now);
+  const wrong = async () => { await failLogin(env.DB, request, email, now); return new ApiError(400, 'wrong_password', 'Email or password is incorrect.'); };
   const row = await env.DB.prepare('SELECT * FROM accounts WHERE email = ?').bind(email).first();
   if (row) {
-    if (!(await passwordMatches(row, password))) throw wrong;
+    if (!(await passwordMatches(row, password))) throw await wrong();
     return signedIn(env, row, now);
   }
   const legacy = await firebaseSignIn(env, email, password, fetcher);
-  if (!legacy) throw wrong;
+  // A deleted account stays deleted even though its Firebase sign-in may still exist.
+  if (!legacy || await deletedId(env.DB, legacy.localId)) throw await wrong();
   return signedIn(env, await adoptLegacy(env, legacy, password, now), now);
 }
 
@@ -133,14 +156,16 @@ export async function confirmPassword(env, userId, password) {
 
 export async function requestReset(env, request, body, fetcher, now = Date.now()) {
   const email = cleanEmail(body.email);
-  await limitTries(env.DB, request, email, now);
+  await limitCalls(env.DB, request, email, now, 'reset', 5, 30);
   const row = await env.DB.prepare('SELECT * FROM accounts WHERE email = ?').bind(email).first();
   if (!row) {
     // Not moved over yet: Firebase sends its own link, and the new password works here on the next sign-in.
     await firebaseSendReset(env, email, fetcher).catch(e => console.error('Firebase reset failed', e));
     return { ok: true };
   }
-  if (!env.EMAIL) throw new ApiError(503, 'email_unavailable', "Password reset emails aren't set up yet. Contact support.");
+  // The answer is the same whether or not an account exists or the email could be sent, so it can't be used to find out
+  // who has an account. Problems are logged instead.
+  if (!env.EMAIL) { console.error('Reset requested but email sending is not set up'); return { ok: true }; }
   const token = randomToken();
   await env.DB.prepare('INSERT INTO resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(token), row.user_id, now + 3600000).run();
   const link = `${env.SITE_URL}/reset.html?token=${token}`;
@@ -153,7 +178,6 @@ export async function requestReset(env, request, body, fetcher, now = Date.now()
     });
   } catch (e) {
     console.error('Reset email failed', e.code, e.message);
-    throw new ApiError(503, 'email_failed', "The reset email couldn't be sent. Try again later.");
   }
   return { ok: true };
 }
@@ -172,6 +196,10 @@ export async function confirmReset(env, body, now = Date.now()) {
 }
 
 // Removes the sign-in itself; called last when an account is deleted.
-export async function removeAccount(env, userId) {
-  await env.DB.batch(['data', 'imports', 'sessions', 'resets', 'accounts'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(userId)));
+export async function removeAccount(env, userId, now = Date.now()) {
+  await env.DB.batch([
+    // Remembered so an old Firebase sign-in can't bring the account back.
+    env.DB.prepare('INSERT OR REPLACE INTO deleted_accounts (user_id, email, deleted_at) SELECT user_id, email, ? FROM accounts WHERE user_id = ?').bind(now, userId),
+    ...['data', 'imports', 'sessions', 'resets', 'accounts'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(userId)),
+  ]);
 }
