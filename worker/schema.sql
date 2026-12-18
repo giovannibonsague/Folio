@@ -69,6 +69,13 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
+-- Accounts the user deleted. Their old Firebase sign-in may still exist, so this stops it from being moved over again.
+CREATE TABLE IF NOT EXISTS deleted_accounts (
+  user_id    TEXT PRIMARY KEY,
+  email      TEXT NOT NULL COLLATE NOCASE,
+  deleted_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS deleted_accounts_email ON deleted_accounts (email);
 CREATE TABLE IF NOT EXISTS resets (
   token_hash TEXT PRIMARY KEY,
   user_id    TEXT NOT NULL,

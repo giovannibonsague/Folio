@@ -37,6 +37,22 @@ export async function firebaseSendReset(env, email, fetcher) {
   await post(`${IDT}:sendOobCode?key=${env.FIREBASE_API_KEY}`, { requestType: 'PASSWORD_RESET', email }, fetcher);
 }
 
+// Best effort when an account is deleted: removes the user's library from the old Firebase database, using their own
+// sign-in. Only Folio's own nodes go (not 'profile', which another app on that project may use), and the Firebase
+// sign-in itself stays, since it may serve that other app. The deleted_accounts record is what keeps the account gone.
+export async function firebaseErase(env, userId, email, password, fetcher) {
+  if (!enabled(env)) return;
+  try {
+    const r = await post(`${IDT}:signInWithPassword?key=${env.FIREBASE_API_KEY}`, { email, password, returnSecureToken: true }, fetcher);
+    if (!r.ok || r.body.localId !== userId) return;
+    const auth = encodeURIComponent(r.body.idToken);
+    for (const node of NODES.filter(n => n !== 'profile')) {
+      const res = await fetcher(`${env.FIREBASE_DB_URL}/users/${userId}/${node}.json?auth=${auth}`, { method: 'DELETE' });
+      if (!res.ok) console.error('Firebase erase failed', node, res.status);
+    }
+  } catch (e) { console.error('Firebase erase failed', e); }
+}
+
 export async function startImport(db, userId, refreshToken, now) {
   if (!refreshToken) return;
   await db.prepare(`INSERT INTO imports (user_id, refresh_token, stage, queue, updated_at) VALUES (?, ?, 'nodes', ?, ?)

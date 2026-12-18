@@ -32,6 +32,8 @@ export async function putFile(env, account, id, request) {
   if (declared > MAX_FILE) throw new ApiError(413, 'too_large', `Files can be up to ${MAX_FILE / MB} MB.`);
   if (!request.body) throw new ApiError(400, 'invalid_request', 'Missing file.');
   const limit = STORAGE_BYTES[account.tier], userId = account.userId, now = Date.now();
+  // Replacing a file: what was there stays in R2 if the new upload fails, so its record must survive too.
+  const prev = await env.DB.prepare('SELECT bytes, created_at FROM objects WHERE user_id = ? AND id = ?').bind(userId, id).first();
   // One statement both checks the allowances and claims the space, so parallel uploads can't overshoot it.
   const claim = await env.DB.prepare(
     `INSERT INTO objects (user_id, id, bytes, created_at)
@@ -49,7 +51,9 @@ export async function putFile(env, account, id, request) {
     // Streamed straight through, so a large file never sits in the Worker's memory.
     await files.put(keyFor(userId, id), request.body, { httpMetadata: { contentType: 'application/octet-stream' } });
   } catch (e) {
-    await env.DB.prepare('DELETE FROM objects WHERE user_id = ? AND id = ?').bind(userId, id).run();
+    await (prev
+      ? env.DB.prepare('UPDATE objects SET bytes = ?, created_at = ? WHERE user_id = ? AND id = ?').bind(prev.bytes, prev.created_at, userId, id)
+      : env.DB.prepare('DELETE FROM objects WHERE user_id = ? AND id = ?').bind(userId, id)).run();
     throw e;
   }
   return { id, bytes: declared };

@@ -28,14 +28,14 @@ test('sign up rejects bad input and taken emails', async () => {
   assert.equal((await signupAs(s, 'A@Test.dev')).status, 409);
 });
 
-test('sign in checks the password; tries are limited', async () => {
+test('sign in checks the password; failed tries are limited', async () => {
   const s = await setup();
   await signupAs(s, 'a@test.dev', 'rightpass');
   assert.equal((await s.call('/api/auth/login', { ...anon, body: { email: 'a@test.dev', password: 'wrong' } })).body.error, 'wrong_password');
   const ok = await s.call('/api/auth/login', { ...anon, body: { email: 'A@test.dev', password: 'rightpass' } });
   assert.equal(ok.status, 200);
   assert.ok(ok.body.token);
-  for (let i = 0; i < 20; i++) await s.call('/api/auth/login', { ...anon, body: { email: 'a@test.dev', password: 'x' } });
+  for (let i = 0; i < 9; i++) await s.call('/api/auth/login', { ...anon, body: { email: 'a@test.dev', password: 'x' } });
   assert.equal((await s.call('/api/auth/login', { ...anon, body: { email: 'a@test.dev', password: 'rightpass' } })).status, 429);
 });
 
@@ -88,4 +88,62 @@ test('password reset by email', async () => {
   assert.equal((await s.call('/api/auth/reset/confirm', { ...anon, body: { token, password: 'secondpass' } })).status, 200);
   assert.equal((await s.call('/api/auth/reset/confirm', { ...anon, body: { token, password: 'thirdpass' } })).status, 400);
   assert.equal((await s.call('/api/auth/login', { ...anon, body: { email: 'a@test.dev', password: 'secondpass' } })).status, 200);
+});
+
+test('a stranger cannot lock the owner out of sign-in', async () => {
+  const s = await setup({ EMAIL: { send: async () => ({}) }, SITE_URL: 'https://x.test' });
+  await signupAs(s, 'a@test.dev', 'rightpass');
+  const login = (ip, password) => s.call('/api/auth/login', { ...anon, ip, body: { email: 'a@test.dev', password } });
+  for (let i = 0; i < 12; i++) await login('9.9.9.9', 'x');
+  assert.equal((await login('9.9.9.9', 'rightpass')).status, 429); // the guesser's own address is stopped
+  assert.equal((await login('1.1.1.1', 'rightpass')).status, 200);  // the owner is not
+  // Reset requests have their own allowance and never count against signing in.
+  const reset = () => s.call('/api/auth/reset', { ...anon, ip: '2.2.2.2', body: { email: 'a@test.dev' } });
+  for (let i = 0; i < 5; i++) assert.equal((await reset()).status, 200);
+  assert.equal((await reset()).status, 429);
+  assert.equal((await login('3.3.3.3', 'rightpass')).status, 200);
+  // Successful sign-ins are not counted either.
+  for (let i = 0; i < 15; i++) assert.equal((await login('4.4.4.4', 'rightpass')).status, 200);
+});
+
+test('a reset answers the same whether or not the account exists or the email works', async () => {
+  const s = await setup(); // email sending not set up
+  await signupAs(s, 'a@test.dev', 'firstpass');
+  const known = await s.call('/api/auth/reset', { ...anon, body: { email: 'a@test.dev' } });
+  const unknown = await s.call('/api/auth/reset', { ...anon, body: { email: 'nobody@test.dev' } });
+  assert.deepEqual([known.status, known.body], [unknown.status, unknown.body]);
+  const broken = await setup({ SITE_URL: 'https://x.test', EMAIL: { send: async () => { throw new Error('down'); } } });
+  await signupAs(broken, 'a@test.dev', 'firstpass');
+  const failed = await broken.call('/api/auth/reset', { ...anon, body: { email: 'a@test.dev' } });
+  assert.deepEqual([failed.status, failed.body], [unknown.status, unknown.body]);
+});
+
+test('a deleted account is not brought back by its old Firebase sign-in', async () => {
+  const s = await setup({ FIREBASE_API_KEY: 'k', FIREBASE_DB_URL: 'https://db.test' });
+  const erased = [];
+  s.outside.handler = async (url, init) => {
+    if (url.includes(':signInWithPassword')) return Response.json({ localId: 'fb1', email: 'old@test.dev', refreshToken: 'r', idToken: 'i' });
+    if (url.includes(':signUp')) return Response.json({ error: { message: 'EMAIL_EXISTS' } }, { status: 400 });
+    if (url.startsWith('https://db.test/') && init?.method === 'DELETE') { erased.push(new URL(url).pathname); return Response.json(null); }
+  };
+  const login = await s.call('/api/auth/login', { ...anon, body: { email: 'old@test.dev', password: 'oldpass' } });
+  assert.equal(login.status, 200);
+  assert.equal(login.body.user.uid, 'fb1');
+  const del = await s.call('/api/account', { method: 'DELETE', auth: 'Bearer ' + login.body.token, body: { password: 'oldpass' } });
+  assert.equal(del.status, 200);
+  // The old library is erased from Firebase (Folio's own nodes only), and the account is remembered as deleted.
+  assert.ok(erased.includes('/users/fb1/notes.json') && erased.includes('/users/fb1/files.json'));
+  assert.ok(!erased.some(p => p.includes('/profile')));
+  assert.equal(s.env.DB.sql.prepare('SELECT COUNT(*) AS n FROM accounts').get().n, 0);
+  // Signing in with the old Firebase password no longer revives it, and nothing is queued for copying.
+  const again = await s.call('/api/auth/login', { ...anon, body: { email: 'old@test.dev', password: 'oldpass' } });
+  assert.equal(again.status, 400);
+  assert.equal(again.body.error, 'wrong_password');
+  assert.equal(s.env.DB.sql.prepare('SELECT COUNT(*) AS n FROM imports').get().n, 0);
+  // The same person can still make a brand new account with that email, with a new id and nothing copied over.
+  const fresh = await signupAs(s, 'old@test.dev', 'brandnew1');
+  assert.equal(fresh.status, 200);
+  assert.notEqual(fresh.body.user.uid, 'fb1');
+  assert.equal(fresh.body.user.importing, false);
+  assert.equal(s.env.DB.sql.prepare('SELECT COUNT(*) AS n FROM imports').get().n, 0);
 });
