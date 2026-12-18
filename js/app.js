@@ -744,6 +744,19 @@ async function buildTextLayer(n,page,textContent){
   const end=document.createElement('div');end.className='endOfContent';tl.append(end);
   tl.onmousedown=()=>{end.classList.add('active');addEventListener('mouseup',()=>end.classList.remove('active'),{once:true})};
 }
+// While a drag is on, keep the end-of-text marker right after the text being selected. Left at the end of the
+// page, a drag that lands in a gap between lines selects everything down to the bottom of the page.
+document.addEventListener('selectionchange',()=>{
+  const end=document.querySelector('.pdf-text-layer .endOfContent.active');
+  const sel=getSelection();
+  if(!end||!sel||!sel.rangeCount)return;
+  const tl=end.parentElement,r=sel.getRangeAt(0);
+  const near=n=>(n?.nodeType===1?n:n?.parentElement)?.closest?.('.pdf-text-layer>span');
+  const backwards=sel.anchorNode&&sel.focusNode&&(sel.anchorNode===sel.focusNode?sel.anchorOffset>sel.focusOffset:!!(sel.anchorNode.compareDocumentPosition(sel.focusNode)&Node.DOCUMENT_POSITION_PRECEDING));
+  const span=near(backwards?r.startContainer:r.endContainer);
+  if(!span||span.parentElement!==tl)return;
+  tl.insertBefore(end,backwards?span:span.nextSibling);
+});
 
 function startScrollObserver(){
   if(intersectObserver)intersectObserver.disconnect();
@@ -2577,6 +2590,15 @@ function listenToSelection(){
   ttsPlay();
   const tb=document.getElementById('sel-toolbar');if(tb)tb.style.display='none';
 }
+// The toolbar goes away when you click anywhere else, or when the selection is gone.
+document.addEventListener('mousedown',e=>{
+  if(e.button!==0||e.target.closest?.('#sel-toolbar'))return;
+  const tb=document.getElementById('sel-toolbar');if(tb)tb.style.display='none';
+});
+document.addEventListener('selectionchange',()=>{
+  const sel=getSelection(),tb=document.getElementById('sel-toolbar');
+  if(tb&&tb.style.display!=='none'&&(!sel||sel.isCollapsed))tb.style.display='none';
+});
 function dismissSelToolbar(){
   const tb=document.getElementById('sel-toolbar');
   if(tb)tb.style.display='none';
