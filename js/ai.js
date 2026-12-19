@@ -71,6 +71,13 @@ async function notesText() {
   return Object.values(data).filter(n => n.fileId === activeFileId)
     .map(n => [n.title, n.text || n.body].filter(Boolean).join(': ')).join('\n\n');
 }
+// The highlights of the open document, with the margin notes written on them.
+function highlightsText() {
+  return Object.keys(annotations || {}).map(Number).filter(Boolean).sort((a, b) => a - b)
+    .flatMap(n => Object.values(annotations[n]?.highlights || {}).filter(x => x?.text)
+      .map(x => `${unit()} ${n}: "${x.text}"${x.note ? ` (my note: ${x.note})` : ''}`))
+    .join('\n');
+}
 async function chapters() {
   if (isSlides() || !pdfDoc) return [];
   try {
@@ -292,7 +299,8 @@ async function buildForm(mine) {
     const list = await chapters();
     if (mine !== session) return;
     list.forEach(c => scope.append(option(`ch:${c.from}:${c.to}`, `Chapter: ${c.title.slice(0, 50)}`)));
-    if (action === 'generate_quiz') scope.append(option('notes', 'My notes and saved quotes'));
+    if (action === 'generate_quiz' || action === 'generate_flashcards') scope.append(option('notes', 'My notes and saved quotes'));
+    if (action === 'generate_flashcards') scope.append(option('highlights', 'My highlights'), option('mine', 'My notes and highlights'));
     const range = h('div', { class: 'ai-range' },
       field('From', h('input', { id: 'ai-from', type: 'number', min: '1', max: String(total()), value: String(current()) })),
       field('To', h('input', { id: 'ai-to', type: 'number', min: '1', max: String(total()), value: String(Math.min(total(), current() + 4)) })));
@@ -305,7 +313,9 @@ async function buildForm(mine) {
     const name = h('input', { id: 'ai-deck-name', maxlength: '80', value: (activeFileObj?.name || 'Deck').slice(0, 80) });
     const nameField = field('Deck name', name);
     deck.onchange = () => { nameField.style.display = deck.value ? 'none' : ''; };
-    form.append(field('Save to', deck), nameField,
+    form.append(field('What should the cards be about? (optional)', h('textarea', { id: 'ai-focus', rows: '3', maxlength: '500',
+      placeholder: 'For example: only the key dates and people, or hard questions on the formulas. Pick "My notes and highlights" above to build the cards from them.' })),
+      field('Save to', deck), nameField,
       field('Cards', h('input', { id: 'ai-count', type: 'number', min: '1', max: String(maxCards()), value: '10', inputmode: 'numeric', oninput: syncCardCost })),
       h('p', { id: 'ai-cost', class: 'ai-note' }));
     if (!usage) api('/api/ai/usage').then(setUsage).catch(() => {});
@@ -324,6 +334,8 @@ async function gatherText() {
   const scope = $('ai-scope').value;
   if (scope === 'selection') return selection;
   if (scope === 'notes') return notesText();
+  if (scope === 'highlights') return highlightsText();
+  if (scope === 'mine') return [await notesText(), highlightsText()].filter(Boolean).join('\n\n');
   if (scope === 'current') return rangeText(current(), current());
   if (scope.startsWith('ch:')) { const [, a, b] = scope.split(':'); return rangeText(+a, +b); }
   const from = Math.max(1, +$('ai-from').value || 1), to = Math.min(total(), +$('ai-to').value || from);
@@ -343,9 +355,11 @@ async function run() {
     const cards = doing === 'generate_flashcards' ? Math.max(1, Math.min(Math.floor(+$('ai-count').value) || 1, maxCards())) : 0;
     // Each 10 cards get their own 12,000 characters of material.
     body.contextText = (await gatherText()).slice(0, MAX * Math.max(1, Math.ceil(cards / 10)) + 1);
-    if (body.contextText.length < 40) throw new Error('Not enough readable text there. Try a longer section.');
+    if (body.contextText.length < 40) throw new Error(['notes', 'highlights', 'mine'].includes($('ai-scope').value)
+      ? 'There are no notes or highlights in this document yet. Add some, or pick a page range.' : 'Not enough readable text there. Try a longer section.');
     if (doing === 'generate_flashcards') {
       body.targetCount = cards;
+      body.focus = $('ai-focus').value.trim().slice(0, 500);
       if ($('ai-deck').value) body.deckId = $('ai-deck').value;
       else body.newDeckName = $('ai-deck-name').value;
     }

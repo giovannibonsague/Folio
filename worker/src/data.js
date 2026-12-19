@@ -7,7 +7,7 @@ import { ApiError } from './util.js';
 import { STORAGE_BYTES } from './files.js';
 
 // The nodes Fabliau uses. Anything else is refused.
-export const NODES = ['files', 'chunks', 'folders', 'notes', 'annotations', 'drawings', 'bookmarks', 'history', 'aiChats', 'profile', 'progress', 'srs'];
+export const NODES = ['files', 'chunks', 'folders', 'notes', 'annotations', 'drawings', 'bookmarks', 'history', 'aiChats', 'cardChats', 'profile', 'progress', 'srs'];
 // How many path parts make one row; e.g. "notes/<id>" or "drawings/<file>/<page>".
 const DEPTH = { chunks: 3, drawings: 3, annotations: 3 };
 export const MAX_ROW = 1_900_000; // D1 keeps values up to 2 MB
