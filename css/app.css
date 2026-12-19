@@ -196,8 +196,8 @@ kbd{font:500 10px var(--mono);color:var(--text2)}
 .qcard.back p{font-size:21px}
 .qcard .from{font:italic 13px/1.5 var(--serif);color:var(--text2)}
 .qcard.static{cursor:default}
-.qcard .claim{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:14px;background:var(--bg2);border:1px solid var(--border2)}
-.qcard .claim span{font:400 19px/1.4 var(--serif);white-space:pre-wrap;overflow-wrap:anywhere}
+.qcard .rv-type{width:100%;padding:12px 16px;border-radius:14px;background:var(--bg2);border:1px solid var(--border2);color:var(--text);font:400 19px/1.4 var(--serif);outline:none;transition:border-color .2s}
+.qcard .rv-type:focus{border-color:var(--primary-text)}
 .qcard .verdict{display:flex;flex-direction:column;gap:2px;font:500 13px/1.5 var(--sans);color:var(--text2)}
 .qcard .verdict strong{font:600 13px var(--sans)}
 .qcard .verdict.right strong{color:var(--success)}
@@ -205,7 +205,8 @@ kbd{font:500 10px var(--mono);color:var(--text2)}
 .rv-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
 #main .rv-actions .btn{padding:9px 24px;font-size:13px}
 #main .grade{flex-direction:column;gap:2px;min-width:96px}
-#main .grade.tf{min-width:140px;padding:12px 24px;font-size:14px}
+#main .grade.ok{border-color:var(--success);color:var(--success)}
+#main .grade.no{border-color:var(--danger);color:var(--danger)}
 .grade small{font:500 10px var(--mono);color:var(--text3)}
 .decks-block{border-top:1px solid var(--border);padding-top:16px;margin-top:8px}
 .decks{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}

@@ -271,28 +271,41 @@ function draw() {
       make('span', { class: 'muted' }, 'Cards you find hard come back sooner. Pick a deck to practise it anyway.')), decksBlock());
   }
   const card = session.queue[0], at = session.done + 1, of = session.done + session.queue.length;
-  if (session.claim?.cardId !== card.id) session.claim = makeClaim(card);
   const fill = make('i'); fill.style.width = at / of * 100 + '%';
   top.append(make('div', { class: 'rv-count' }, make('span', { class: 'mono' }, `Card ${at} of ${of}`), make('div', { class: 'bar' }, fill)));
-  const res = session.result;
-  // Before choosing: the question and a proposed answer. After: the real answer and whether the choice was right.
-  const face = make('div', { class: 'card qcard static' + (session.shown ? ' back' : '') },
-    make('span', { class: 'qcard-head' }, make('span', {}, source(card)), make('span', {}, session.shown ? 'Answer' : 'True or false?')),
+  const res = session.result, gap = hasBlank(card.front), typing = gap && !session.shown;
+  const body = [
+    make('span', { class: 'qcard-head' }, make('span', {}, source(card)), make('span', {}, session.shown ? 'Answer' : 'Question')),
     make('p', {}, session.shown ? card.back : card.front),
-    session.shown
-      ? make('span', { class: 'from' }, card.front)
-      : make('div', { class: 'claim' }, make('small', {}, 'Proposed answer'), make('span', {}, session.claim.text)),
-    session.shown ? make('div', { class: 'verdict ' + (res.correct ? 'right' : 'wrong') },
-      make('strong', {}, res.correct ? 'Correct' : 'Not quite'),
-      make('span', {}, res.correct
-        ? (res.next.interval ? `Back in ${plural(res.next.interval, 'day')}` : 'Coming back soon')
-        : (session.claim.isTrue ? 'That answer was right.' : 'That answer was wrong.') + ' This card comes back soon.')) : null);
+  ];
+  let input = null;
+  if (session.shown) {
+    body.push(make('span', { class: 'from' }, card.front));
+    // Typed answers are checked for you; for the rest you say whether you knew it.
+    if (res) body.push(make('div', { class: 'verdict ' + (res.correct ? 'right' : 'wrong') },
+      make('strong', {}, res.correct ? 'Right' : 'Wrong'),
+      make('span', {}, (res.typed ? `You typed: ${res.typed}. ` : '') + (res.next.interval ? `Back in ${plural(res.next.interval, 'day')}` : 'Coming back soon'))));
+  } else if (typing) {
+    input = make('input', { type: 'text', class: 'rv-type', placeholder: 'Type the missing word', 'aria-label': 'Your answer', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+    input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); check(input.value); } };
+    body.push(input);
+  } else body.push(make('small', {}, 'Click card to reveal answer'));
+  const face = typing || res
+    ? make('div', { class: 'card qcard static' + (session.shown ? ' back' : '') }, ...body)
+    : make('button', { type: 'button', class: 'card qcard' + (session.shown ? ' back' : ''), onclick: reveal }, ...body);
+  const actions = !session.shown
+    ? (typing
+      ? [make('button', { type: 'button', class: 'btn btn-primary', onclick: () => check(input.value) }, 'Check'),
+         make('button', { type: 'button', class: 'btn btn-ghost', onclick: reveal }, 'Show answer')]
+      : [make('button', { id: 'show-answer', type: 'button', class: 'btn btn-primary', onclick: reveal }, 'Show answer')])
+    : res
+      ? [make('button', { id: 'next-card', type: 'button', class: 'btn btn-primary', onclick: next }, 'Next')]
+      : [['Incorrect', false], ['Correct', true]].map(([name, ok]) => make('button', { type: 'button', class: 'btn btn-ghost grade ' + (ok ? 'ok' : 'no'), onclick: () => mark(ok) }, name));
   root.replaceChildren(top, face,
-    make('div', { class: 'rv-actions' }, session.shown
-      ? make('button', { id: 'next-card', type: 'button', class: 'btn btn-primary', onclick: next }, 'Next')
-      : [['True', true], ['False', false]].map(([name, pick]) => make('button', { type: 'button', class: 'btn btn-ghost grade tf', onclick: () => choose(pick) }, name))),
+    make('div', { class: 'rv-actions' }, ...actions),
     make('div', { class: 'rv-ask' }, make('button', { type: 'button', class: 'btn btn-ghost', onclick: () => setChat(!chatOpen) }, ui().icon('spark'), 'Ask AI about this card')),
     decksBlock());
+  if (input) input.focus(); else $('next-card')?.focus();
   syncChat();
 }
 
@@ -391,43 +404,46 @@ async function clearChat() {
   drawChat();
   try { await dbDel(chatPath(id)); } catch { toast("Couldn't delete the chat"); }
 }
-// True or false: half the time the card's real answer is proposed, otherwise the answer of a different card
-// (same deck first). A deck with no other answer to borrow always proposes the real one.
-function makeClaim(card) {
-  const same = s => String(s).trim().toLowerCase() === String(card.back).trim().toLowerCase();
-  const deck = decks.find(d => d.cards.some(c => c.id === card.id));
-  const others = cards => cards.filter(c => c.id !== card.id && !same(c.back));
-  let pool = others(deck?.cards || []);
-  if (!pool.length) pool = others(decks.flatMap(d => d.cards));
-  if (!pool.length || Math.random() < .5) return { cardId: card.id, text: card.back, isTrue: true };
-  return { cardId: card.id, text: pool[Math.floor(Math.random() * pool.length)].back, isTrue: false };
-}
-// Right means Good, wrong means Again. The result is saved as soon as you choose.
-function choose(pick) {
-  if (!session || session.shown) return;
-  const card = session.queue[0], correct = pick === session.claim.isTrue;
+// A card with a blank ("_____") can be answered by typing. Case, punctuation, accents and extra spaces are ignored.
+const hasBlank = text => /_{2,}|\[\s*(?:\.{3}|\u2026)\s*\]/.test(String(text));
+const norm = text => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+// Right schedules the card as Good, wrong as Again. It is saved as soon as the answer is known.
+function apply(correct, typed) {
+  const card = session.queue[0];
   window.FolioExtras?.add();
   srs[card.id] = schedule(srs[card.id], correct ? 2 : 0);
   dbSet(`users/${uid()}/srs/${card.id}`, srs[card.id]).catch(() => toast("Couldn't save your progress"));
-  session.result = { correct, next: srs[card.id] };
+  session.result = { correct, typed, next: srs[card.id] };
+}
+function reveal() { if (session && !session.shown) { session.shown = true; session.result = null; draw(); } }
+function check(value) {
+  if (!session || session.shown) return;
+  if (!String(value).trim()) return toast('Type an answer, or choose Show answer');
+  apply(norm(value) === norm(session.queue[0].back), String(value).trim().slice(0, 200));
   session.shown = true;
   draw();
-  $('next-card')?.focus();
+}
+// After revealing, you say whether you knew it.
+function mark(correct) {
+  if (!session?.shown || session.result) return;
+  apply(correct);
+  next();
 }
 function next() {
-  if (!session?.shown) return;
+  if (!session?.shown || !session.result) return;
   const card = session.queue.shift();
   if (!session.result.correct) session.queue.splice(Math.min(3, session.queue.length), 0, card);
-  session.done++; session.shown = false; session.result = null; session.claim = null;
+  session.done++; session.shown = false; session.result = null;
   if (!session.queue.length) { toast(`Review finished: ${session.done} answer${session.done === 1 ? '' : 's'}`); session = null; }
   draw();
 }
 document.addEventListener('keydown', e => {
   if (!session || $('viewer')?.classList.contains('open') || $('palette') || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(e.target.tagName)) return;
   const k = e.key.toLowerCase();
-  if (!session.shown && (k === 't' || k === '1')) choose(true);
-  else if (!session.shown && (k === 'f' || k === '2')) choose(false);
-  else if (session.shown && (k === ' ' || k === 'enter')) { e.preventDefault(); next(); }
+  if (!session.shown) { if ((k === ' ' || k === 'enter') && !hasBlank(session.queue[0].front)) { e.preventDefault(); reveal(); } }
+  else if (session.result) { if (k === ' ' || k === 'enter') { e.preventDefault(); next(); } }
+  else if (k === '1' || k === 'i') mark(false);
+  else if (k === '2' || k === 'c') mark(true);
 });
 
 let timer;
