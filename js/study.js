@@ -404,9 +404,12 @@ async function clearChat() {
   drawChat();
   try { await dbDel(chatPath(id)); } catch { toast("Couldn't delete the chat"); }
 }
-// A card with a blank ("_____") can be answered by typing. Case, punctuation, accents and extra spaces are ignored.
+// A card with a blank ("_____") can be answered by typing. Case, punctuation, accents, extra spaces and a leading the/a/an are ignored.
 const hasBlank = text => /_{2,}|\[\s*(?:\.{3}|\u2026)\s*\]/.test(String(text));
-const norm = text => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+const norm = text => {
+  const plain = String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+  return plain.replace(/^(?:the|a|an) (?=\S)/, '');
+};
 // Right schedules the card as Good, wrong as Again. It is saved as soon as the answer is known.
 function apply(correct, typed) {
   const card = session.queue[0];
