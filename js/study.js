@@ -284,7 +284,7 @@ function draw() {
     // Typed answers are checked for you; for the rest you say whether you knew it.
     if (res) body.push(make('div', { class: 'verdict ' + (res.correct ? 'right' : 'wrong') },
       make('strong', {}, res.correct ? 'Right' : 'Wrong'),
-      make('span', {}, (res.typed ? `You typed: ${res.typed}. ` : '') + (res.next.interval ? `Back in ${plural(res.next.interval, 'day')}` : 'Coming back soon'))));
+      make('span', {}, (res.typed ? `You typed: ${res.typed}. ` : '') + (res.close ? 'Small typo ignored. ' : '') + (res.next.interval ? `Back in ${plural(res.next.interval, 'day')}` : 'Coming back soon'))));
   } else if (typing) {
     input = make('input', { type: 'text', class: 'rv-type', placeholder: 'Type the missing word', 'aria-label': 'Your answer', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
     input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); check(input.value); } };
@@ -404,25 +404,43 @@ async function clearChat() {
   drawChat();
   try { await dbDel(chatPath(id)); } catch { toast("Couldn't delete the chat"); }
 }
-// A card with a blank ("_____") can be answered by typing. Case, punctuation, accents, extra spaces and a leading the/a/an are ignored.
+// A card with a blank ("_____") can be answered by typing. Case, punctuation, accents, extra spaces and a leading the/a/an are ignored, and a small typo is forgiven.
 const hasBlank = text => /_{2,}|\[\s*(?:\.{3}|\u2026)\s*\]/.test(String(text));
 const norm = text => {
   const plain = String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
   return plain.replace(/^(?:the|a|an) (?=\S)/, '');
 };
 // Right schedules the card as Good, wrong as Again. It is saved as soon as the answer is known.
-function apply(correct, typed) {
+function apply(correct, typed, close = false) {
   const card = session.queue[0];
   window.FolioExtras?.add();
   srs[card.id] = schedule(srs[card.id], correct ? 2 : 0);
   dbSet(`users/${uid()}/srs/${card.id}`, srs[card.id]).catch(() => toast("Couldn't save your progress"));
-  session.result = { correct, typed, next: srs[card.id] };
+  session.result = { correct, typed, close, next: srs[card.id] };
 }
 function reveal() { if (session && !session.shown) { session.shown = true; session.result = null; draw(); } }
+// Edit distance where swapping two neighbouring letters counts as one slip.
+function slips(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+// Exact once tidied, or off by a small typo. Short answers and anything with a digit must be exact.
+function matches(typed, answer) {
+  const a = norm(typed), b = norm(answer);
+  if (a === b) return { ok: true, close: false };
+  const allowed = /\d/.test(b) ? 0 : b.length >= 14 ? 2 : b.length >= 6 ? 1 : 0;
+  return allowed && slips(a, b) <= allowed ? { ok: true, close: true } : { ok: false, close: false };
+}
 function check(value) {
   if (!session || session.shown) return;
   if (!String(value).trim()) return toast('Type an answer, or choose Show answer');
-  apply(norm(value) === norm(session.queue[0].back), String(value).trim().slice(0, 200));
+  const hit = matches(value, session.queue[0].back);
+  apply(hit.ok, String(value).trim().slice(0, 200), hit.close);
   session.shown = true;
   draw();
 }
