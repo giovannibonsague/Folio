@@ -94,3 +94,17 @@
 .ai-map{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11.5px;color:var(--text3);margin-bottom:8px;line-height:1.4}
 .ai-map .ai-pick{flex-shrink:0;display:inline-flex;align-items:center;background:var(--accent3);border:1px solid var(--accent);color:var(--accent);border-radius:999px;padding:5px 11px;font:700 11.5px var(--sans);cursor:pointer}
 .ai-map svg{vertical-align:-2px;color:var(--accent)}
+
+/* Review: ask AI about the card on screen */
+.rv-ask{display:flex;justify-content:center;margin-top:14px}
+.rv-ask .btn{display:inline-flex;align-items:center;gap:6px}
+.rv-chat{position:fixed;top:0;right:0;bottom:0;width:min(380px,100vw);display:none;flex-direction:column;gap:12px;padding:16px;background:var(--bg2);border-left:1px solid var(--border2);box-shadow:var(--shadow-lg);z-index:1100;color:var(--text);font-size:13.5px;line-height:1.6}
+.rv-chat.open{display:flex}
+.rv-chat>*{flex-shrink:0}
+.rv-chat .ai-head strong{display:inline-flex;align-items:center;gap:6px}
+.rv-chat-btns{display:inline-flex;align-items:center;gap:10px;font-size:12.5px}
+.rv-chat-out{flex:1 1 0;min-height:120px;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.rv-chat-out>*{flex-shrink:0}
+.rv-chat-status{min-height:18px;color:var(--text3);font-size:12.5px}
+.rv-chat-quick{display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:768px){.rv-chat{top:auto;left:0;width:100%;height:min(75vh,560px);border-left:0;border-top:1px solid var(--border2);border-radius:18px 18px 0 0}}

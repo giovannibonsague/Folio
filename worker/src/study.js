@@ -11,6 +11,8 @@ import { assertCanCreate, createDeck, getDeck, addCards } from './decks.js';
 import { callModel, MAX_CONTEXT, PROMPT_VERSION } from './ai.js';
 
 const ACTIONS = ['generate_flashcards', 'summarize_section', 'generate_quiz', 'chat_document', 'map_book'];
+// Chat about one flashcard. Every plan has it; each message costs 1 credit like any other AI action.
+const MAX_DECK_CONTEXT_CARDS = 40;
 // Book map: each piece (one chapter or about 12,000 characters) gets a short summary. 10 new pieces cost 1 credit.
 export const PIECES_PER_CREDIT = 10;
 export const MAX_PIECES_PER_REQUEST = 30;
@@ -57,6 +59,7 @@ function readInput(body, acct) {
     if (text.length < 40) throw invalid('Not enough text to work with. Pick a longer section.');
     let room = MAX_CONTEXT;
     if (action === 'generate_flashcards') {
+      input.focus = String(body.focus || '').replace(/\s+/g, ' ').trim().slice(0, 500);
       const wanted = Math.min(MAX_CARDS_PER_REQUEST, Math.max(1, Math.round(Number(targetCount) || 5)));
       // Never more cards than the credits left can pay for.
       input.requested = wanted;
@@ -74,6 +77,7 @@ export async function study(env, userId, body, fetcher) {
   const db = env.DB;
   const acct = await getAccount(db, userId);
   await rateLimit(db, userId);
+  if (body?.action === 'chat_card') return chatCard(env, db, acct, userId, body, fetcher);
   const input = readInput(body, acct);
 
   // Check the deck before spending a credit.
@@ -86,7 +90,7 @@ export async function study(env, userId, body, fetcher) {
   if (input.action === 'map_book') return mapBook(env, db, acct, userId, input, fetcher);
   let key = null, result = null, cached = false;
   if (CACHED.includes(input.action)) {
-    key = await sha256(JSON.stringify([userId, input.documentId, input.action, await sha256(input.text), input.count, env.MODEL, PROMPT_VERSION]));
+    key = await sha256(JSON.stringify([userId, input.documentId, input.action, await sha256(input.text), input.count, env.MODEL, PROMPT_VERSION, ...(input.focus ? [input.focus] : [])]));
     const row = await db.prepare('SELECT result FROM ai_cache WHERE cache_key = ?').bind(key).first();
     if (row) { result = JSON.parse(row.result); cached = true; }
   }
@@ -125,6 +129,31 @@ export async function study(env, userId, body, fetcher) {
     response.deck = { ...deck, added: await addCards(db, userId, deck.id, result) };
   }
   return response;
+}
+
+// One question about one card. The Worker reads the card and its deck itself, so the browser cannot pass in other text.
+async function chatCard(env, db, acct, userId, body, fetcher) {
+  const query = String(body.userQuery || '').trim().slice(0, 1000);
+  if (!query) throw invalid('Type a question first.');
+  if (typeof body.deckId !== 'string' || typeof body.cardId !== 'string' || !body.deckId || !body.cardId) throw invalid('Missing card.');
+  await getDeck(db, userId, body.deckId);
+  const card = await db.prepare('SELECT id, front, back FROM cards WHERE id = ? AND deck_id = ? AND user_id = ?').bind(body.cardId, body.deckId, userId).first();
+  if (!card) throw new ApiError(404, 'card_not_found', 'That card no longer exists.');
+  const others = (await db.prepare('SELECT front, back FROM cards WHERE deck_id = ? AND id != ? ORDER BY created_at LIMIT ?')
+    .bind(body.deckId, card.id, MAX_DECK_CONTEXT_CARDS).all()).results;
+  const text = `Card being studied:\nFront: ${card.front}\nBack: ${card.back}\n\nOther cards in this deck:\n` +
+    (others.map(c => `- ${c.front} = ${c.back}`).join('\n') || '(none)');
+  const history = (Array.isArray(body.history) ? body.history.slice(-6) : [])
+    .filter(m => (m?.role === 'user' || m?.role === 'ai') && typeof m.text === 'string' && m.text.trim())
+    .map(m => `${m.role === 'user' ? 'Reader' : 'Assistant'}: ${m.text.trim().slice(0, 600)}`)
+    .join('\n').slice(-3000);
+  await reserve(db, acct);
+  let result;
+  try {
+    await globalLimit(db, env);
+    result = await callModel(env, { action: 'chat_card', text, query, history, labels: new Set() }, fetcher);
+  } catch (e) { await refund(db, acct); throw e; }
+  return { action: 'chat_card', result, cached: false, truncated: false, cost: 1, costPercent: percentOf(1, acct.plan.limit), usage: usageView(acct) };
 }
 
 // Splits the text into one piece per 10 cards, asks for the pieces in parallel (a few at a time)

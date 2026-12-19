@@ -15,7 +15,7 @@ async function api(path, body) {
     res = await fetch(window.FOLIO_AI_API + path, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + token, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
   } catch { throw new Error("The study server couldn't be reached. Check your connection."); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.message || 'Something went wrong.'), { code: data.error });
+  if (!res.ok) throw Object.assign(new Error(data.message || 'Something went wrong.'), { code: data.error, upgrade: data.upgrade });
   return data;
 }
 function download(name, text, type) {
@@ -266,6 +266,7 @@ function draw() {
   pick.onchange = () => start(pick.value);
   const top = make('div', { class: 'rv-top' }, pick);
   if (!session) {
+    if (chatOpen) setChat(false);
     return root.replaceChildren(top, make('div', { class: 'card ai-panel-card' }, make('strong', {}, "You're all caught up"),
       make('span', { class: 'muted' }, 'Cards you find hard come back sooner. Pick a deck to practise it anyway.')), decksBlock());
   }
@@ -281,7 +282,105 @@ function draw() {
     make('div', { class: 'rv-actions' }, session.shown
       ? ['Again', 'Hard', 'Good', 'Easy'].map((name, g) => make('button', { type: 'button', class: 'btn btn-ghost grade', onclick: () => grade(g) }, name, make('small', {}, label(g))))
       : make('button', { id: 'show-answer', type: 'button', class: 'btn btn-primary', onclick: reveal }, 'Show answer')),
+    make('div', { class: 'rv-ask' }, make('button', { type: 'button', class: 'btn btn-ghost', onclick: () => setChat(!chatOpen) }, ui().icon('spark'), 'Ask AI about this card')),
     decksBlock());
+  syncChat();
+}
+
+// ── Ask AI about the card on screen: a side panel (a bottom sheet on phones). Chats are saved per card. ──
+const chatPath = id => `users/${uid()}/cardChats/${id}`;
+const MAX_SAVED_MESSAGES = 60;
+let chatBox = null, chatOpen = false, chat = { cardId: null, deckId: null, messages: [], busy: false };
+const chatPct = u => `${Math.round((u.percent ?? u.used / u.limit * 100) * 10) / 10}% of this month's AI used · ${u.tier[0].toUpperCase() + u.tier.slice(1)}`;
+function buildChat() {
+  if (chatBox) return;
+  const { el: make, icon } = ui();
+  const box = make('textarea', { id: 'rv-chat-q', rows: '2', maxlength: '1000', placeholder: 'Ask about this card', 'aria-label': 'Your question' });
+  box.onkeydown = e => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    sendCard();
+  };
+  const quick = text => make('button', { type: 'button', class: 'ai-sel', onclick: () => sendCard(text) }, text);
+  chatBox = make('aside', { id: 'rv-chat', class: 'rv-chat', 'aria-label': 'Ask AI about this card' },
+    make('div', { class: 'ai-head' }, make('strong', {}, icon('spark'), 'Ask AI'),
+      make('span', { class: 'rv-chat-btns' },
+        make('button', { type: 'button', class: 'link', onclick: clearChat }, 'Clear'),
+        make('button', { type: 'button', class: 'ai-x', 'aria-label': 'Close', onclick: () => setChat(false) }, icon('x')))),
+    make('div', { id: 'rv-chat-meter', class: 'ai-meter' }),
+    make('div', { id: 'rv-chat-out', class: 'rv-chat-out' }),
+    make('div', { id: 'rv-chat-status', class: 'rv-chat-status', role: 'status' }),
+    make('div', { id: 'rv-chat-quick', class: 'rv-chat-quick' }, quick('Explain simply'), quick('Give an example'), quick('Test me')),
+    make('div', { class: 'ai-composer' }, box, make('button', { type: 'button', id: 'rv-chat-send', class: 'btn btn-primary', onclick: () => sendCard() }, 'Send')),
+    make('div', { class: 'ai-hint' }, 'Enter to send, Shift+Enter for a new line. Each message uses a little of this month\'s AI. AI can be wrong.'));
+  document.body.append(chatBox);
+}
+function setChat(open) {
+  chatOpen = open;
+  buildChat();
+  chatBox.classList.toggle('open', open);
+  if (!open) return;
+  syncChat();
+  api('/api/ai/usage').then(u => { $('rv-chat-meter').textContent = chatPct(u); }).catch(() => {});
+  $('rv-chat-q').focus();
+}
+// Follows the card on screen: opens that card's saved chat, or closes the panel when the round is over.
+async function syncChat() {
+  if (!chatOpen) return;
+  const card = session?.queue[0];
+  if (!card) return setChat(false);
+  if (chat.cardId === card.id) return;
+  const mine = chat = { cardId: card.id, deckId: decks.find(d => d.cards.some(c => c.id === card.id))?.id, messages: [], busy: false };
+  drawChat();
+  try {
+    const saved = await dbGet(chatPath(card.id));
+    if (chat === mine && !mine.messages.length && Array.isArray(saved?.messages)) { mine.messages = saved.messages.filter(m => m && (m.role === 'user' || m.role === 'ai') && typeof m.text === 'string'); drawChat(); }
+  } catch { toast("Couldn't load this card's chat"); }
+}
+function drawChat() {
+  const out = $('rv-chat-out');
+  if (!out) return;
+  const { el: make } = ui();
+  out.replaceChildren(...(chat.messages.length ? chat.messages.map(m => {
+    if (m.role === 'user') return make('div', { class: 'ai-msg user' }, m.text);
+    const view = make('div', { class: 'ai-md' });
+    AIText.renderMarkdown(view, m.text);
+    return make('div', { class: 'ai-msg bot' }, view);
+  }) : [make('p', { class: 'ai-empty' }, 'Ask anything about this card. Your chat is saved with it.')]));
+  $('rv-chat-quick').style.display = chat.messages.length ? 'none' : '';
+  out.scrollTop = out.scrollHeight;
+}
+async function sendCard(preset) {
+  const st = chat, box = $('rv-chat-q'), query = String(preset || box.value).trim();
+  if (!st.cardId || !st.deckId || !query || st.busy) return;
+  st.busy = true; $('rv-chat-send').disabled = true;
+  const history = st.messages.slice();
+  st.messages.push({ role: 'user', text: query });
+  if (!preset) box.value = '';
+  $('rv-chat-status').textContent = 'Thinking…';
+  drawChat();
+  try {
+    const res = await api('/api/ai/study', { action: 'chat_card', deckId: st.deckId, cardId: st.cardId, userQuery: query, history });
+    st.messages.push({ role: 'ai', text: res.result });
+    $('rv-chat-status').textContent = res.costPercent ? `Used ${res.costPercent}% of this month's AI.` : '';
+    if (res.usage) $('rv-chat-meter').textContent = chatPct(res.usage);
+    dbSet(chatPath(st.cardId), { deckId: st.deckId, updatedAt: Date.now(), messages: st.messages.slice(-MAX_SAVED_MESSAGES).map(m => ({ role: m.role, text: m.text.slice(0, 4000) })) })
+      .catch(() => toast("Couldn't save this chat"));
+  } catch (e) {
+    // Nothing was charged: put the question back so it can be sent again.
+    st.messages.pop();
+    if (!preset && chat === st) box.value = query;
+    $('rv-chat-status').replaceChildren(e.message, ...(e.upgrade ? [' ', ui().el('a', { href: e.upgrade.url, class: 'link' }, `See ${e.upgrade.tier === 'pro' ? 'Pro' : 'Ultra'}`)] : []));
+  }
+  st.busy = false;
+  if (chat === st) { $('rv-chat-send').disabled = false; drawChat(); }
+}
+async function clearChat() {
+  if (!chat.cardId || chat.busy || !chat.messages.length || !confirm("Delete this card's chat?")) return;
+  const id = chat.cardId;
+  chat.messages = [];
+  drawChat();
+  try { await dbDel(chatPath(id)); } catch { toast("Couldn't delete the chat"); }
 }
 function reveal() { if (session && !session.shown) { session.shown = true; draw(); } }
 function grade(g) {
