@@ -1,8 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://fabliau.app/</loc></url>
-  <url><loc>https://fabliau.app/pricing.html</loc></url>
-  <url><loc>https://fabliau.app/login.html</loc></url>
-  <url><loc>https://fabliau.app/terms.html</loc></url>
-  <url><loc>https://fabliau.app/privacy.html</loc></url>
+  <url>
+    <loc>https://fabliau.app/</loc>
+    <lastmod>2026-12-17</lastmod>
+  </url>
+  <url>
+    <loc>https://fabliau.app/pricing.html</loc>
+    <lastmod>2026-12-17</lastmod>
+  </url>
+  <url>
+    <loc>https://fabliau.app/login.html</loc>
+    <lastmod>2026-12-17</lastmod>
+  </url>
+  <url>
+    <loc>https://fabliau.app/terms.html</loc>
+    <lastmod>2026-12-17</lastmod>
+  </url>
+  <url>
+    <loc>https://fabliau.app/privacy.html</loc>
+    <lastmod>2026-12-17</lastmod>
+  </url>
 </urlset>
