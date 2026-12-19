@@ -197,6 +197,9 @@ function ankiText(deck) {
   return ['#separator:tab', '#html:false', '#deck:' + deck.name.replace(/\s+/g, ' '), ...deck.cards.map(c => field(c.front) + '\t' + field(c.back))].join('\n') + '\n';
 }
 let decks = [], srs = {}, session = null, reviewing = false, scope = 'all';
+// Typing answers into blank cards can be switched off; the choice is remembered on this device.
+let typeAnswers = (() => { try { return localStorage.getItem('fabliau_review_typing') !== '0'; } catch { return true; } })();
+const setTyping = on => { typeAnswers = on; try { localStorage.setItem('fabliau_review_typing', on ? '1' : '0'); } catch {} };
 const isDue = c => !srs[c.id] || srs[c.id].due <= Date.now();
 async function renderReview() {
   const root = $('review-page');
@@ -272,8 +275,10 @@ function draw() {
   }
   const card = session.queue[0], at = session.done + 1, of = session.done + session.queue.length;
   const fill = make('i'); fill.style.width = at / of * 100 + '%';
-  top.append(make('div', { class: 'rv-count' }, make('span', { class: 'mono' }, `Card ${at} of ${of}`), make('div', { class: 'bar' }, fill)));
-  const res = session.result, gap = hasBlank(card.front), typing = gap && !session.shown;
+  const sw = make('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(typeAnswers), 'aria-label': 'Type answers', onclick: () => { setTyping(!typeAnswers); draw(); } }, make('i'));
+  top.append(make('label', { class: 'rv-type-switch' }, sw, 'Type answers'),
+    make('div', { class: 'rv-count' }, make('span', { class: 'mono' }, `Card ${at} of ${of}`), make('div', { class: 'bar' }, fill)));
+  const res = session.result, typing = typeAnswers && hasBlank(card.front) && !session.shown;
   const body = [
     make('span', { class: 'qcard-head' }, make('span', {}, source(card)), make('span', {}, session.shown ? 'Answer' : 'Question')),
     make('p', {}, session.shown ? card.back : card.front),
@@ -461,7 +466,7 @@ function next() {
 document.addEventListener('keydown', e => {
   if (!session || $('viewer')?.classList.contains('open') || $('palette') || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(e.target.tagName)) return;
   const k = e.key.toLowerCase();
-  if (!session.shown) { if ((k === ' ' || k === 'enter') && !hasBlank(session.queue[0].front)) { e.preventDefault(); reveal(); } }
+  if (!session.shown) { if ((k === ' ' || k === 'enter') && !(typeAnswers && hasBlank(session.queue[0].front))) { e.preventDefault(); reveal(); } }
   else if (session.result) { if (k === ' ' || k === 'enter') { e.preventDefault(); next(); } }
   else if (k === '1' || k === 'i') mark(false);
   else if (k === '2' || k === 'c') mark(true);

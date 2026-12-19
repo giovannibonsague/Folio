@@ -184,6 +184,7 @@ kbd{font:500 10px var(--mono);color:var(--text2)}
 /* ── REVIEW ── */
 .rv-top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .rv-top .sel{width:285px;max-width:100%}
+.rv-type-switch{display:inline-flex;align-items:center;gap:8px;font:600 12px var(--sans);color:var(--text2);cursor:pointer}
 .rv-count{display:flex;align-items:center;gap:12px}
 .rv-count .bar{width:115px}
 .qcard{display:flex;flex-direction:column;gap:24px;min-height:260px;padding:32px;border-radius:24px;text-align:left;width:100%;cursor:pointer;color:var(--text);font-family:var(--sans);transition:border-color .25s;animation:rise .42s var(--ease) both}
