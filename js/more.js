@@ -217,20 +217,9 @@ $('btn-line')?.after(tool('btn-focus', 'Focus timer', CLOCK, start), tool('btn-c
 const basicClose = closeViewer;
 closeViewer = () => { $('more-modal')?.remove(); basicClose(); setTimeout(() => renderDash(), 500); };
 
-// ── Exam pacing reminder: once a day, when the app is opened ──
-async function remind() {
-  await loadPrefs();
-  if (!prefs().examAlerts) return;
-  const today = new Date().toDateString();
-  if (localStorage.getItem('folio_exam_alert') === today) return;
-  const exam = await dbGet(`users/${uid()}/profile/exam`);
-  const days = exam ? daysUntil(exam.date) : -1;
-  if (days < 0) return;
-  localStorage.setItem('folio_exam_alert', today);
-  toast(days ? `${exam.name}: ${days} day${days === 1 ? '' : 's'} to go` : `${exam.name} is today. Good luck.`);
-}
+// ── Pull the account's settings into this browser whenever data loads ──
 const basicLoad = loadData;
-loadData = (...args) => { const result = basicLoad(...args); remind().catch(() => {}); return result; };
+loadData = (...args) => { const result = basicLoad(...args); loadPrefs().catch(() => {}); return result; };
 
 window.FolioMore = { advance, daysUntil, share, citation, workLeft, editExam, prefs, setPref, toggle, stop, start, focusView, WORK, BREAK };
 })();
