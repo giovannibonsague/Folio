@@ -3,7 +3,7 @@
 // the user's own email and password (the public Web API key), and its data is read with the user's own
 // sign-in, exactly as the app used to. Each account's data is copied once, in small steps the app drives.
 import { ApiError } from './util.js';
-import { NODES, importNode } from './data.js';
+import { LEGACY_NODES as NODES, importNode } from './data.js';
 
 const IDT = 'https://identitytoolkit.googleapis.com/v1/accounts';
 const OTHER_NODES = NODES.filter(n => n !== 'files' && n !== 'chunks'); // old pieces go straight to R2

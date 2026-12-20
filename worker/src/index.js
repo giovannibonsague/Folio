@@ -8,9 +8,11 @@ import { listDecks, createDeck, listCards, addCards, deleteDeck } from './decks.
 import { study } from './study.js';
 import { checkout, portal, webhook, deleteAccount } from './billing.js';
 import { listFiles, putFile, getFile, deleteFile } from './files.js';
+import { renderPdf } from './pdf.js';
 
 const MAX_BODY = 200_000;
 const MAX_DATA_BODY = 2_000_000; // a drawing page or pasted image in notes
+const MAX_PDF_BODY = 2_000_000; // one document's HTML
 
 async function readJson(request, max = MAX_BODY) {
   const raw = await request.text();
@@ -58,6 +60,12 @@ export async function handle(request, env, fetcher = (...a) => fetch(...a)) {
     if (path === '/api/db' && method === 'POST') {
       const body = await readJson(request, MAX_DATA_BODY);
       return reply(200, await handleData(db, body.op === 'get' ? { userId } : await getAccount(db, userId), body));
+    }
+    if (path === '/api/pdf' && method === 'POST') {
+      const account = await getAccount(db, userId);
+      const res = await renderPdf(env, account, await readJson(request, MAX_PDF_BODY), () => rateLimit(db, userId));
+      for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+      return res;
     }
     if (path === '/api/ai/study' && method === 'POST') return reply(200, await study(env, userId, await readJson(request), fetcher));
     if (path === '/api/ai/usage' && method === 'GET') {
