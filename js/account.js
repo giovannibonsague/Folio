@@ -10,7 +10,6 @@ document.getElementById('settings-rest').innerHTML = `
   <div class="set-row"><div><strong>Daily goal</strong><span class="muted">Pages read and cards answered</span></div>${segment('goal', 'Daily goal', [5, 10, 20, 30, 50, 100].map(n => [n, n]))}</div>
   <div class="set-row"><div><strong>Focus session</strong><span class="muted">Timer block length · <b id="focus-len">25 min</b></span></div><input type="range" class="slider" id="focus" min="5" max="180" step="5" value="25" aria-label="Focus session length in minutes"></div>
   ${toggle('resume', 'Auto-resume page', 'Open documents where you left off')}
-  ${toggle('alerts', 'Exam pacing alerts', 'A reminder the first time you open Fabliau each day before an exam')}
 </section>
 <section class="block">
   <div class="block-head ruled"><h2 class="eyebrow">Plan</h2></div>
@@ -78,7 +77,6 @@ async function loadStudy() {
   pick('goal', goal);
   showFocus(saved?.focus || 25);
   flip('resume', !saved?.noResume);
-  flip('alerts', !!saved?.examAlerts);
 }
 const keep = async (work, done) => { try { await work(); if (done) toast(done); } catch { toast("Couldn't save that setting"); loadStudy().catch(() => {}); } };
 $('goal').onclick = e => {
@@ -93,11 +91,6 @@ $('resume').onclick = () => {
   const on = $('resume').getAttribute('aria-checked') !== 'true';
   flip('resume', on);
   keep(() => FolioMore.setPref('noResume', !on));
-};
-$('alerts').onclick = () => {
-  const on = $('alerts').getAttribute('aria-checked') !== 'true';
-  flip('alerts', on);
-  keep(() => FolioMore.setPref('examAlerts', on));
 };
 const basicLoad = loadData;
 loadData = (...args) => {
