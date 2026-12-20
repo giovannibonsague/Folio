@@ -29,7 +29,7 @@ test('pro accounts get a PDF built from the cleaned page', async () => {
   assert.equal(new TextDecoder().decode(r.body), '%PDF-1.7 fake');
   const { kind, opts } = b.seen[0];
   assert.equal(kind, 'pdf');
-  assert.equal(opts.pdfOptions.format, 'A4');
+  assert.equal(opts.pdfOptions.format, 'a4');
   assert.equal(opts.setJavaScriptEnabled, false);
   assert.match(opts.html, /<h1 class="doc-title">My notes<\/h1>/);
   assert.match(opts.html, /<p>Hello <strong>world<\/strong><\/p>/);
@@ -158,4 +158,21 @@ test('with no options: plain title, page numbers, no header, no contents', async
   assert.equal((await u.call('/api/pdf', { body: { ...DOC, options: 'x' } })).status, 200);
   assert.equal((await u.call('/api/pdf', { body: { ...DOC, options: { cover: 5, toc: 'yes' } } })).status, 200);
   assert.ok(!bad.seen[1].opts.html.includes('class="toc"') && !bad.seen[1].opts.html.includes('class="cover"'));
+});
+
+test('paper names are the lowercase ones the renderer accepts', async () => {
+  const b = fake(), s = await setup({ BROWSER: b.binding });
+  await s.setTier('alice', 'pro'); s.clearRate();
+  await s.call('/api/pdf', { body: DOC });                          // no choice: letter
+  await s.call('/api/pdf', { body: { ...DOC, paper: 'a4' } });
+  await s.call('/api/pdf', { body: { ...DOC, paper: 'Tabloid!' } }); // unknown: letter
+  assert.deepEqual(b.seen.map(x => x.opts.pdfOptions.format), ['letter', 'a4', 'letter']);
+});
+
+test('when the renderer itself is rate limited the user is told to wait', async () => {
+  const s = await setup({ BROWSER: { quickAction: async () => new Response('slow down', { status: 429 }) } });
+  await s.setTier('alice', 'pro');
+  const r = await s.call('/api/pdf', { body: DOC });
+  assert.equal(r.status, 429);
+  assert.equal(r.body.error, 'busy');
 });

@@ -5,7 +5,7 @@ import { ApiError } from './util.js';
 import { upgradeFor } from './quota.js';
 
 export const MAX_HTML = 1_500_000;
-const PAPER = { letter: 'Letter', a4: 'A4' };
+const PAPER = { letter: 'letter', a4: 'a4' }; // the renderer only accepts these exact lowercase names
 
 // What a document may contain. Everything else is removed; the text inside an unknown tag stays.
 const TAGS = new Set(['p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 's', 'ul', 'ol', 'li', 'blockquote', 'a', 'img', 'hr', 'pre', 'code', 'cite', 'sub', 'sup', 'span', 'table', 'thead', 'tbody', 'tr', 'th', 'td']);
@@ -180,6 +180,7 @@ export async function renderPdf(env, account, body, limit = async () => {}) {
       tagged: true,  // structure for screen readers
     },
   });
+  if (res.status === 429) throw new ApiError(429, 'busy', 'PDF export is busy right now. Try again in a minute.');
   if (!res.ok) {
     console.error('PDF render failed', res.status, (await res.text()).slice(0, 300));
     throw new ApiError(502, 'pdf_failed', "Couldn't make the PDF. Try again in a moment.");
