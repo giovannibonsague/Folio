@@ -111,3 +111,51 @@ test('documents are saved like notes: one row each, counted in storage, removabl
   await s.call('/api/db', { body: { op: 'remove', path: 'documents/d1' } });
   assert.equal((await s.call('/api/db', { body: { op: 'get', path: 'documents' } })).body.value, null);
 });
+
+test('tables, colors, fonts and page breaks survive; their loopholes do not', () => {
+  const ok = '<table><thead><tr><th>A</th></tr></thead><tbody><tr><td class="tc-red">1</td></tr></tbody></table><p><span class="f-mono tc-blue">x</span></p><hr class="pb">';
+  assert.equal(clean(ok).html, ok);
+  assert.equal(clean('<table onclick="a()" style="width:9px" background="https://evil.test/a.png"><tr><td colspan="9999" style="x:y">1</td></tr></table>').html, '<table><tr><td>1</td></tr></table>');
+  assert.equal(clean('<span style="color:red" class="evil f-sans">x</span>').html, '<span class="f-sans">x</span>');
+  assert.equal(clean('<td>cell</td>').html, '<td>cell</td>'); // stray cells are harmless text-level markup
+});
+
+test('cover page, contents list and header/footer follow the options', async () => {
+  const b = fake(), s = await setup({ BROWSER: b.binding });
+  await s.setTier('alice', 'pro');
+  const body = { title: 'Fox <Book>', html: '<h1>One</h1><p>a</p><h2>Two &amp; <em>more</em></h2><h3></h3><p>b</p>',
+    options: { cover: { subtitle: 'A <study>', author: 'Ana', date: 'December 20, 2026', junk: 1 }, toc: true, header: true, pageNumbers: false } };
+  assert.equal((await s.call('/api/pdf', { body })).status, 200);
+  const { opts } = b.seen[0];
+  assert.match(opts.html, /<section class="cover">[\s\S]*<h1 class="cover-title">Fox &lt;Book&gt;<\/h1>/);
+  assert.match(opts.html, /A &lt;study&gt;/);
+  assert.match(opts.html, /Ana {2}·\s{2}December 20, 2026/);
+  assert.ok(!opts.html.includes('class="doc-title"'), 'the cover replaces the plain title');
+  assert.match(opts.html, /<nav class="toc"><h2>Contents<\/h2><ol><li class="l1"><a href="#s1">One<\/a><\/li><li class="l2"><a href="#s2">Two &amp; more<\/a><\/li><\/ol><\/nav>/);
+  assert.match(opts.html, /<h1 id="s1">One<\/h1>/);
+  assert.match(opts.html, /<h2 id="s2">Two &amp; <em>more<\/em><\/h2>/);
+  assert.match(opts.pdfOptions.headerTemplate, /Fox &lt;Book&gt;/);
+  assert.ok(!opts.pdfOptions.footerTemplate.includes('pageNumber'));
+  assert.equal(opts.pdfOptions.displayHeaderFooter, true);
+});
+
+test('with no options: plain title, page numbers, no header, no contents', async () => {
+  const b = fake(), s = await setup({ BROWSER: b.binding });
+  await s.setTier('alice', 'pro');
+  await s.call('/api/pdf', { body: DOC });
+  const { opts } = b.seen[0];
+  assert.match(opts.html, /class="doc-title"/);
+  assert.ok(!opts.html.includes('class="toc"') && !opts.html.includes('class="cover"'));
+  assert.match(opts.pdfOptions.footerTemplate, /pageNumber/);
+  assert.equal(opts.pdfOptions.headerTemplate, '<div></div>');
+  const off = fake(), t = await setup({ BROWSER: off.binding });
+  await t.setTier('alice', 'pro');
+  await t.call('/api/pdf', { body: { ...DOC, options: { pageNumbers: false } } });
+  assert.equal(off.seen[0].opts.pdfOptions.displayHeaderFooter, false);
+  // junk options are ignored, not trusted
+  const bad = fake(), u = await setup({ BROWSER: bad.binding });
+  await u.setTier('alice', 'pro');
+  assert.equal((await u.call('/api/pdf', { body: { ...DOC, options: 'x' } })).status, 200);
+  assert.equal((await u.call('/api/pdf', { body: { ...DOC, options: { cover: 5, toc: 'yes' } } })).status, 200);
+  assert.ok(!bad.seen[1].opts.html.includes('class="toc"') && !bad.seen[1].opts.html.includes('class="cover"'));
+});
