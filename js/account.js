@@ -4,17 +4,27 @@
 const toggle = (id, title, text) => `<div class="set-row"><div><strong id="${id}-t">${title}</strong><span class="muted">${text}</span></div>
   <button type="button" class="switch" role="switch" id="${id}" aria-checked="false" aria-labelledby="${id}-t"><i></i></button></div>`;
 const segment = (id, label, choices) => `<div class="segmented" id="${id}" role="group" aria-label="${label}">${choices.map(([v, text]) => `<button type="button" data-v="${v}">${text}</button>`).join('')}</div>`;
-document.getElementById('settings-rest').innerHTML = `
+document.getElementById('settings-basic').innerHTML = `
 <section class="block">
   <div class="block-head ruled"><h2 class="eyebrow">Study</h2></div>
   <div class="set-row"><div><strong>Daily goal</strong><span class="muted">Pages read and cards answered</span></div>${segment('goal', 'Daily goal', [5, 10, 20, 30, 50, 100].map(n => [n, n]))}</div>
-  <div class="set-row"><div><strong>Focus session</strong><span class="muted">Timer block length · <b id="focus-len">25 min</b></span></div><input type="range" class="slider" id="focus" min="5" max="180" step="5" value="25" aria-label="Focus session length in minutes"></div>
   ${toggle('resume', 'Auto-resume page', 'Open documents where you left off')}
 </section>
 <section class="block">
   <div class="block-head ruled"><h2 class="eyebrow">Plan</h2></div>
   <div class="set-row"><div><strong id="plan-now">Checking your plan…</strong><div class="links"><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms</a></div></div>
     <div class="row-btns"><a class="btn btn-ghost" href="pricing.html">See plans</a><button type="button" class="btn btn-ghost" id="plan-manage" hidden>Manage subscription</button></div></div>
+</section>`;
+document.getElementById('panel-advanced').innerHTML = `
+<section class="block">
+  <div class="block-head ruled"><h2 class="eyebrow">Reader</h2><span class="mono">This device</span></div>
+  ${toggle('dev-reading', 'Reading mode', 'Open documents with the study tools hidden')}
+  <div class="set-row"><div><strong>Ebook text size</strong><span class="muted">For EPUB and Word files</span></div>${segment('dev-size', 'Ebook text size', [[80, 'Small'], [100, 'Default'], [120, 'Large'], [140, 'Larger']])}</div>
+</section>
+<section class="block">
+  <div class="block-head ruled"><h2 class="eyebrow">Review and focus</h2></div>
+  ${toggle('dev-typing', 'Type answers', 'Type the missing word on fill-in cards. Saved on this device.')}
+  <div class="set-row"><div><strong>Focus session</strong><span class="muted">Timer block length · <b id="focus-len">25 min</b></span></div><input type="range" class="slider" id="focus" min="5" max="180" step="5" value="25" aria-label="Focus session length in minutes"></div>
 </section>
 <section class="block">
   <div class="block-head ruled"><h2 class="eyebrow danger">Delete account</h2></div>
@@ -92,6 +102,42 @@ $('resume').onclick = () => {
   flip('resume', on);
   keep(() => FolioMore.setPref('noResume', !on));
 };
+// ── Settings kept in this browser ──
+const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
+function showDevice() {
+  flip('dev-reading', read('folio_mode') === 'reading');
+  flip('dev-typing', read('fabliau_review_typing') !== '0');
+  pick('dev-size', +read('folio_epub_size') || 100);
+}
+function setDevice(key, value) {
+  try { localStorage.setItem(key, value); } catch { toast("Couldn't save that setting"); }
+  showDevice();
+  // The reader and Review read these when the page loads, so tell them about a change.
+  dispatchEvent(new Event('folio-device'));
+}
+$('dev-reading').onclick = () => setDevice('folio_mode', read('folio_mode') === 'reading' ? 'study' : 'reading');
+$('dev-typing').onclick = () => setDevice('fabliau_review_typing', read('fabliau_review_typing') === '0' ? '1' : '0');
+$('dev-size').onclick = e => { if (e.target.dataset.v) setDevice('folio_epub_size', e.target.dataset.v); };
+showDevice();
+// ── Basic and Advanced ──
+const LEVELS = ['basic', 'advanced'];
+function level(name) {
+  $('set-tabs').classList.toggle('advanced', name === 'advanced');
+  for (const n of LEVELS) {
+    const on = n === name;
+    $('tab-' + n).setAttribute('aria-selected', on);
+    $('tab-' + n).tabIndex = on ? 0 : -1;
+    $('panel-' + n).hidden = !on;
+  }
+  history.replaceState(history.state, '', location.pathname + location.search + (name === 'advanced' ? '#advanced' : ''));
+}
+for (const n of LEVELS) $('tab-' + n).onclick = () => level(n);
+$('set-tabs').onkeydown = e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const next = e.target.id === 'tab-basic' ? 'advanced' : 'basic';
+  level(next); $('tab-' + next).focus();
+};
+if (location.hash === '#advanced') level('advanced');
 const basicLoad = loadData;
 loadData = (...args) => {
   const result = basicLoad(...args);

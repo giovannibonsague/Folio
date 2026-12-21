@@ -277,6 +277,13 @@ kbd{font:500 10px var(--mono);color:var(--text2)}
 .slider::-moz-range-track{height:6px;border-radius:6px;background:var(--bg4)}
 .slider::-moz-range-progress{height:6px;border-radius:6px;background:var(--accent)}
 .slider::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--accent2);border:3px solid var(--bg)}
+.set-tabs{position:relative;display:grid;grid-template-columns:1fr 1fr;flex-shrink:0;width:min(340px,100%);padding:4px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r12)}
+.set-tabs::before{content:'';position:absolute;box-sizing:border-box;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:var(--r8);background:var(--accent3);border:1px solid var(--border2);transition:transform .32s var(--ease)}
+.set-tabs.advanced::before{transform:translateX(100%)}
+.set-tabs button{position:relative;height:36px;border:0;border-radius:var(--r8);background:none;font:600 14px var(--sans);color:var(--text2);cursor:pointer;transition:color .25s}
+.set-tabs button[aria-selected="true"]{color:var(--primary-text)}
+#settings-basic,.set-panel{display:flex;flex-direction:column;gap:32px;animation:rise .3s var(--ease) both}
+.set-panel[hidden]{display:none}
 .segmented{display:flex;gap:4px;flex-wrap:wrap}
 .segmented button{min-width:40px;height:26px;padding:0 12px;border-radius:var(--r8);border:1px solid var(--border);background:var(--bg2);font:600 11px var(--mono);color:var(--text2);cursor:pointer;transition:background .25s var(--ease),border-color .25s,color .25s}
 .segmented button.on{background:var(--accent3);border-color:var(--border2);color:var(--primary-text)}

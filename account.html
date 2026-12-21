@@ -30,6 +30,11 @@
       <div class="actions"><button class="search-trigger" onclick="openSearch()" aria-label="Search library"><span data-ico="search"></span><span class="txt">Search library…</span><kbd>Ctrl K</kbd></button></div>
     </header>
     <div class="acct-scroll"><div class="column">
+      <div class="set-tabs" id="set-tabs" role="tablist" aria-label="Settings level">
+        <button type="button" role="tab" id="tab-basic" aria-controls="panel-basic" aria-selected="true">Basic</button>
+        <button type="button" role="tab" id="tab-advanced" aria-controls="panel-advanced" aria-selected="false" tabindex="-1">Advanced</button>
+      </div>
+      <div class="set-panel" id="panel-basic" role="tabpanel" aria-labelledby="tab-basic">
       <section class="block">
         <div class="block-head"><h2 class="eyebrow">Profile</h2><span class="mono accent" id="plan-tag"></span></div>
         <div class="card profile">
@@ -47,7 +52,9 @@
         <p class="muted">Space used by your uploaded files.</p>
         <div class="bar"><i id="s-bar"></i></div>
       </section>
-      <div id="settings-rest"></div>
+      <div id="settings-basic"></div>
+      </div>
+      <div class="set-panel" id="panel-advanced" role="tabpanel" aria-labelledby="tab-advanced" hidden></div>
       <p class="copyright">© 2026 Fabliau. All rights reserved.</p>
     </div></div>
   </div>

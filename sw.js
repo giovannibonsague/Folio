@@ -1,6 +1,6 @@
 /* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Keeps the app itself available without a connection. Your documents are handled by js/offline.js.
-const CACHE = 'folio-v29';
+const CACHE = 'folio-v30';
 const PAGES = ['welcome', 'index', 'files', 'history', 'account', 'ai', 'highlights', 'review', 'notes', 'documents', 'login', 'reset', 'pricing', 'privacy', 'terms'].map(p => p + '.html');
 const LOCAL = ['./', ...PAGES, 'manifest.webmanifest', 'icons/icon-192.png', 'favicon.ico', 'icons/favicon.svg', 'icons/apple-touch-icon.png',
   ...['styles', 'site', 'ai', 'tools', 'viewer', 'app', 'documents', 'pricing'].map(n => `css/${n}.css`),
