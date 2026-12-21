@@ -54,7 +54,7 @@ document.getElementById('panel-advanced').innerHTML = `
 </section>
 <section class="block">
   <div class="block-head ruled"><h2 class="eyebrow">Password</h2></div>
-  <div class="set-row"><span class="muted">We'll email you a link to set a new one.</span><button type="button" class="btn btn-ghost" id="pass-reset">Send reset link</button></div>
+  <div class="set-row"><span class="muted">We'll email you a code to set a new one.</span><button type="button" class="btn btn-ghost" id="pass-reset">Send reset email</button></div>
 </section>
 <section class="block">
   <div class="block-head ruled"><h2 class="eyebrow danger">Delete account</h2></div>
@@ -203,9 +203,11 @@ $('data-export').onclick = async () => {
 $('data-clear').onclick = async () => { await window.FolioOffline?.clear(); toast('Offline copies removed'); };
 $('pass-reset').onclick = async () => {
   $('pass-reset').disabled = true;
-  try { await _FB.requestPasswordReset(_FB.auth.currentUser.email); toast('Check your email for the link'); }
-  catch (e) { toast(e.message || "Couldn't send the email"); $('pass-reset').disabled = false; }
+  try { await _FB.requestPasswordReset(_FB.auth.currentUser.email); toast('Check your email for the code'); }
+  catch (e) { toast(e.message || "Couldn't send the email"); }
+  _FB.resetCountdown($('pass-reset'));
 };
+window.addEventListener('load', () => { if (window._FB?.resetWait()) _FB.resetCountdown($('pass-reset')); });
 showDevice();
 showVoices();
 // ── Basic and Advanced ──

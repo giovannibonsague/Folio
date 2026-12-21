@@ -2,9 +2,11 @@
 // Email and password accounts, sessions and password resets (replaces Firebase Auth).
 import { ApiError, sha256 } from './util.js';
 import { firebaseSignIn, firebaseEmailTaken, firebaseSendReset, startImport, importPending } from './legacy.js';
+import { resetEmail } from './reset-email.js';
 
 const DAY = 86400000;
 const SESSION_DAYS = 30;
+const CODE_MINUTES = 15, CODE_TRIES = 5;
 const ITERATIONS = 100000; // the most PBKDF2 rounds Workers allows
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 
@@ -36,6 +38,11 @@ const checkPassword = p => {
   if (typeof p !== 'string' || p.length < 6) throw new ApiError(400, 'weak_password', 'Passwords need at least 6 characters.');
   if (p.length > 200) throw new ApiError(400, 'weak_password', 'That password is too long.');
   return p;
+};
+// A password chosen through a reset has to be stronger.
+const checkNewPassword = p => {
+  if (typeof p !== 'string' || p.length < 12 || !/\d/.test(p) || !/[^A-Za-z0-9\s]/.test(p)) throw new ApiError(400, 'weak_password', 'Use at least 12 characters, with a number and a symbol.');
+  return checkPassword(p);
 };
 const cleanName = n => String(n || '').trim().slice(0, 80);
 
@@ -164,44 +171,81 @@ async function sendEmail(env, fetcher, message) {
   if (!res.ok) throw new Error(`Resend ${res.status}: ${await res.text()}`);
 }
 
+// What the person asking is using and roughly where they are, shown in the email so a stranger's request stands out.
+function whoAsked(request) {
+  const ua = request.headers.get('user-agent') || '';
+  const find = list => list.find(([, re]) => re.test(ua))?.[0];
+  const browser = find([['Edge', /Edg/], ['Opera', /OPR/], ['Firefox', /Firefox|FxiOS/], ['Chrome', /Chrome|CriOS/], ['Safari', /Safari/]]);
+  const system = find([['iOS', /iPhone|iPad/], ['Android', /Android/], ['Windows', /Windows/], ['macOS', /Mac OS/], ['ChromeOS', /CrOS/], ['Linux', /Linux/]]);
+  const { city, regionCode, country } = request.cf || {};
+  return { device: [browser, system].filter(Boolean).join(' · '), location: [city, regionCode || country].filter(Boolean).join(', ') };
+}
+const sixDigits = () => {
+  const n = new Uint32Array(1);
+  do crypto.getRandomValues(n); while (n[0] >= 4294000000); // no digit more likely than another
+  return String(n[0] % 1000000).padStart(6, '0');
+};
+
 export async function requestReset(env, request, body, fetcher, now = Date.now()) {
   const email = cleanEmail(body.email);
   await limitCalls(env.DB, request, email, now, 'reset', 5, 30);
+  // The answer is the same whether or not an account exists or the email could be sent, so it can't be used to find out
+  // who has an account. It only describes the person asking. Problems are logged instead.
+  const who = whoAsked(request), answer = { ok: true, ...who };
   const row = await env.DB.prepare('SELECT * FROM accounts WHERE email = ?').bind(email).first();
   if (!row) {
     // Not moved over yet: Firebase sends its own link, and the new password works here on the next sign-in.
     await firebaseSendReset(env, email, fetcher).catch(e => console.error('Firebase reset failed', e));
-    return { ok: true };
+    return answer;
   }
-  // The answer is the same whether or not an account exists or the email could be sent, so it can't be used to find out
-  // who has an account. Problems are logged instead.
-  if (!env.RESEND_API_KEY) { console.error('Reset requested but RESEND_API_KEY is not set'); return { ok: true }; }
-  const token = randomToken();
-  await env.DB.prepare('INSERT INTO resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(token), row.user_id, now + 3600000).run();
-  const link = `${env.SITE_URL}/reset.html?token=${token}`;
+  if (!env.RESEND_API_KEY) { console.error('Reset requested but RESEND_API_KEY is not set'); return answer; }
+  const code = sixDigits(), secure = randomToken();
+  // One live code per account: asking again replaces the last one.
+  await env.DB.prepare('INSERT OR REPLACE INTO reset_codes (user_id, code_hash, secure_hash, expires_at, attempts) VALUES (?, ?, ?, ?, 0)')
+    .bind(row.user_id, await sha256(`${row.user_id}:${code}`), await sha256(secure), now + CODE_MINUTES * 60000).run();
+  const theme = body.theme === 'light' ? 'light' : 'dark';
   try {
-    await sendEmail(env, fetcher, {
-      to: row.email,
-      subject: 'Reset your Fabliau password',
-      text: `Someone asked to reset the password for your Fabliau account.\n\nChoose a new password here (the link works for 1 hour):\n${link}\n\nIf this wasn't you, ignore this email.`,
-      html: `<p>Someone asked to reset the password for your Fabliau account.</p><p><a href="${link}">Choose a new password</a> (the link works for 1 hour).</p><p>If this wasn't you, ignore this email.</p>`,
-    });
+    await sendEmail(env, fetcher, { to: row.email, ...resetEmail({
+      theme, email: row.email, code, ...who,
+      // After the #, so neither the email address nor the token reaches server logs.
+      openLink: `${env.SITE_URL}/reset.html#email=${encodeURIComponent(row.email)}&theme=${theme}`,
+      secureLink: `${env.SITE_URL}/reset.html#secure=${secure}&theme=${theme}`,
+    }) });
   } catch (e) {
     console.error('Reset email failed', e.message);
   }
-  return { ok: true };
+  return answer;
 }
+
 export async function confirmReset(env, body, now = Date.now()) {
-  const password = checkPassword(body.password);
-  const hash = await sha256(String(body.token || ''));
-  const row = await env.DB.prepare('SELECT * FROM resets WHERE token_hash = ?').bind(hash).first();
-  if (!row || row.expires_at <= now) throw new ApiError(400, 'link_expired', 'This reset link has expired. Ask for a new one.');
+  const email = cleanEmail(body.email), password = checkNewPassword(body.password);
+  const bad = () => new ApiError(400, 'bad_code', "That code is wrong or has expired. Check it, or send a new one.");
+  const row = await env.DB.prepare('SELECT * FROM accounts WHERE email = ?').bind(email).first();
+  if (!row) throw bad();
+  // Counting the try and checking the limit in one statement, so parallel guesses can't get extra ones.
+  const live = await env.DB.prepare('UPDATE reset_codes SET attempts = attempts + 1 WHERE user_id = ? AND expires_at > ? AND attempts < ? RETURNING code_hash')
+    .bind(row.user_id, now, CODE_TRIES).first();
+  if (!live || live.code_hash !== await sha256(`${row.user_id}:${String(body.code || '')}`)) throw bad();
+  if (await passwordMatches(row, password)) {
+    // The code was right, so this try doesn't count against it.
+    await env.DB.prepare('UPDATE reset_codes SET attempts = attempts - 1 WHERE user_id = ?').bind(row.user_id).run();
+    throw new ApiError(400, 'same_password', 'Choose a password different from your current one.');
+  }
   const pw = await hashPassword(password);
+  // Single use: only the request that removes the code gets to change the password.
+  if (!(await env.DB.prepare('DELETE FROM reset_codes WHERE user_id = ? AND code_hash = ? RETURNING user_id').bind(row.user_id, live.code_hash).first())) throw bad();
   await env.DB.batch([
     env.DB.prepare('UPDATE accounts SET pw_hash = ?, pw_salt = ?, pw_iter = ? WHERE user_id = ?').bind(pw.pw_hash, pw.pw_salt, pw.pw_iter, row.user_id),
-    env.DB.prepare('DELETE FROM resets WHERE user_id = ?').bind(row.user_id),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(row.user_id),
   ]);
+  return { ok: true };
+}
+
+// "Secure my account" in the email: cancels the code and signs the account out everywhere.
+export async function secureAccount(env, body) {
+  const row = await env.DB.prepare('DELETE FROM reset_codes WHERE secure_hash = ? RETURNING user_id').bind(await sha256(String(body.token || ''))).first();
+  if (!row) throw new ApiError(400, 'link_expired', 'This link has already been used or replaced by a newer email.');
+  await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(row.user_id).run();
   return { ok: true };
 }
 
@@ -210,6 +254,6 @@ export async function removeAccount(env, userId, now = Date.now()) {
   await env.DB.batch([
     // Remembered so an old Firebase sign-in can't bring the account back.
     env.DB.prepare('INSERT OR REPLACE INTO deleted_accounts (user_id, email, deleted_at) SELECT user_id, email, ? FROM accounts WHERE user_id = ?').bind(now, userId),
-    ...['data', 'imports', 'sessions', 'resets', 'accounts'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(userId)),
+    ...['data', 'imports', 'sessions', 'resets', 'reset_codes', 'accounts'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(userId)),
   ]);
 }

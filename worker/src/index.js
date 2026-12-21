@@ -1,6 +1,6 @@
 /* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 import { ApiError } from './util.js';
-import { verifyUser, signup, login, me, logout, setProfile, confirmPassword, requestReset, confirmReset } from './accounts.js';
+import { verifyUser, signup, login, me, logout, setProfile, confirmPassword, requestReset, confirmReset, secureAccount } from './accounts.js';
 import { handleData } from './data.js';
 import { importStep } from './legacy.js';
 import { getAccount, usageView, rateLimit } from './quota.js';
@@ -50,6 +50,7 @@ export async function handle(request, env, fetcher = (...a) => fetch(...a)) {
       if (path === '/api/auth/login') return reply(200, await login(env, request, await readJson(request), fetcher));
       if (path === '/api/auth/reset') return reply(200, await requestReset(env, request, await readJson(request), fetcher));
       if (path === '/api/auth/reset/confirm') return reply(200, await confirmReset(env, await readJson(request)));
+      if (path === '/api/auth/reset/secure') return reply(200, await secureAccount(env, await readJson(request)));
       if (path === '/api/auth/logout') return reply(200, await logout(env, request));
     }
     const userId = await verifyUser(request, env);

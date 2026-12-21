@@ -76,22 +76,41 @@ test('signing up with an email that is still only in Firebase is refused', async
   assert.deepEqual(deleted, ['probe']);
 });
 
-test('password reset by email', async () => {
+test('password reset by emailed code: stronger password, limited tries, single use', async () => {
   const sent = [];
   const s = await setup({ SITE_URL: 'https://fabliau.test', RESEND_API_KEY: 're_test' });
   s.outside.handler = async (url, init) => {
     if (url === 'https://api.resend.com/emails') { sent.push(JSON.parse(init.body)); return Response.json({ id: 'm' }); }
     return Response.json({});
   };
-  await signupAs(s, 'a@test.dev', 'firstpass');
-  assert.equal((await s.call('/api/auth/reset', { ...anon, body: { email: 'nobody@test.dev' } })).status, 200);
+  const signed = await signupAs(s, 'a@test.dev', 'firstpass');
+  const ask = (email, theme) => s.call('/api/auth/reset', { ...anon, body: { email, theme } });
+  const confirm = (code, password = 'second-pass-22') => s.call('/api/auth/reset/confirm', { ...anon, body: { email: 'a@test.dev', code, password } });
+  const codeOf = m => /Your code for \S+: (\d{6})/.exec(m.text)[1];
+  assert.equal((await ask('nobody@test.dev')).status, 200);
   assert.equal(sent.length, 0);
-  assert.equal((await s.call('/api/auth/reset', { ...anon, body: { email: 'a@test.dev' } })).status, 200);
-  const token = /token=([\w-]+)/.exec(sent[0].text)[1];
-  assert.equal((await s.call('/api/auth/reset/confirm', { ...anon, body: { token: 'bad', password: 'secondpass' } })).status, 400);
-  assert.equal((await s.call('/api/auth/reset/confirm', { ...anon, body: { token, password: 'secondpass' } })).status, 200);
-  assert.equal((await s.call('/api/auth/reset/confirm', { ...anon, body: { token, password: 'thirdpass' } })).status, 400);
-  assert.equal((await s.call('/api/auth/login', { ...anon, body: { email: 'a@test.dev', password: 'secondpass' } })).status, 200);
+  await ask('a@test.dev', 'light');
+  assert.match(sent[0].html, /color-scheme" content="light"/);
+  await ask('a@test.dev', 'sepia');
+  assert.match(sent[1].html, /color-scheme" content="dark"/);
+  const code = codeOf(sent[1]), wrong = code === '000000' ? '111111' : '000000';
+  assert.equal((await confirm(code, 'short1!')).body.error, 'weak_password');
+  for (let i = 0; i < 5; i++) assert.equal((await confirm(wrong)).body.error, 'bad_code');
+  assert.equal((await confirm(code)).body.error, 'bad_code'); // five wrong tries end the code
+  await ask('a@test.dev');
+  const fresh = codeOf(sent[2]);
+  assert.equal((await confirm(fresh)).status, 200);
+  assert.equal((await confirm(fresh, 'third-pass-333')).body.error, 'bad_code');
+  assert.equal((await s.call('/api/auth/me', { auth: 'Bearer ' + signed.body.token })).status, 401);
+  assert.equal((await s.call('/api/auth/login', { ...anon, body: { email: 'a@test.dev', password: 'second-pass-22' } })).status, 200);
+  await ask('a@test.dev');
+  assert.equal((await confirm(codeOf(sent[3]))).body.error, 'same_password');
+  // "Secure my account" cancels the code and signs out everywhere.
+  const again = await s.call('/api/auth/login', { ...anon, body: { email: 'a@test.dev', password: 'second-pass-22' } });
+  const token = /#secure=([\w-]+)/.exec(sent[3].text)[1];
+  assert.equal((await s.call('/api/auth/reset/secure', { ...anon, body: { token } })).status, 200);
+  assert.equal((await confirm(codeOf(sent[3]), 'fourth-pass-4444')).body.error, 'bad_code');
+  assert.equal((await s.call('/api/auth/me', { auth: 'Bearer ' + again.body.token })).status, 401);
 });
 
 test('a stranger cannot lock the owner out of sign-in', async () => {
