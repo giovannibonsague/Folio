@@ -78,7 +78,11 @@ test('signing up with an email that is still only in Firebase is refused', async
 
 test('password reset by email', async () => {
   const sent = [];
-  const s = await setup({ SITE_URL: 'https://fabliau.test', EMAIL: { send: async m => { sent.push(m); return { messageId: 'm' }; } } });
+  const s = await setup({ SITE_URL: 'https://fabliau.test', RESEND_API_KEY: 're_test' });
+  s.outside.handler = async (url, init) => {
+    if (url === 'https://api.resend.com/emails') { sent.push(JSON.parse(init.body)); return Response.json({ id: 'm' }); }
+    return Response.json({});
+  };
   await signupAs(s, 'a@test.dev', 'firstpass');
   assert.equal((await s.call('/api/auth/reset', { ...anon, body: { email: 'nobody@test.dev' } })).status, 200);
   assert.equal(sent.length, 0);
@@ -91,7 +95,7 @@ test('password reset by email', async () => {
 });
 
 test('a stranger cannot lock the owner out of sign-in', async () => {
-  const s = await setup({ EMAIL: { send: async () => ({}) }, SITE_URL: 'https://x.test' });
+  const s = await setup({ RESEND_API_KEY: 're_test', SITE_URL: 'https://x.test' });
   await signupAs(s, 'a@test.dev', 'rightpass');
   const login = (ip, password) => s.call('/api/auth/login', { ...anon, ip, body: { email: 'a@test.dev', password } });
   for (let i = 0; i < 12; i++) await login('9.9.9.9', 'x');
@@ -112,7 +116,8 @@ test('a reset answers the same whether or not the account exists or the email wo
   const known = await s.call('/api/auth/reset', { ...anon, body: { email: 'a@test.dev' } });
   const unknown = await s.call('/api/auth/reset', { ...anon, body: { email: 'nobody@test.dev' } });
   assert.deepEqual([known.status, known.body], [unknown.status, unknown.body]);
-  const broken = await setup({ SITE_URL: 'https://x.test', EMAIL: { send: async () => { throw new Error('down'); } } });
+  const broken = await setup({ SITE_URL: 'https://x.test', RESEND_API_KEY: 're_test' });
+  broken.outside.handler = async () => new Response('down', { status: 500 });
   await signupAs(broken, 'a@test.dev', 'firstpass');
   const failed = await broken.call('/api/auth/reset', { ...anon, body: { email: 'a@test.dev' } });
   assert.deepEqual([failed.status, failed.body], [unknown.status, unknown.body]);

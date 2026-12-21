@@ -154,6 +154,16 @@ export async function confirmPassword(env, userId, password) {
   return { ok: true };
 }
 
+// Sends through Resend (resend.com). The key is a Worker secret.
+async function sendEmail(env, fetcher, message) {
+  const res = await fetcher('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: `Fabliau <${env.EMAIL_FROM || `no-reply@${new URL(env.SITE_URL).hostname}`}>`, ...message }),
+  });
+  if (!res.ok) throw new Error(`Resend ${res.status}: ${await res.text()}`);
+}
+
 export async function requestReset(env, request, body, fetcher, now = Date.now()) {
   const email = cleanEmail(body.email);
   await limitCalls(env.DB, request, email, now, 'reset', 5, 30);
@@ -165,19 +175,19 @@ export async function requestReset(env, request, body, fetcher, now = Date.now()
   }
   // The answer is the same whether or not an account exists or the email could be sent, so it can't be used to find out
   // who has an account. Problems are logged instead.
-  if (!env.EMAIL) { console.error('Reset requested but email sending is not set up'); return { ok: true }; }
+  if (!env.RESEND_API_KEY) { console.error('Reset requested but RESEND_API_KEY is not set'); return { ok: true }; }
   const token = randomToken();
   await env.DB.prepare('INSERT INTO resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(token), row.user_id, now + 3600000).run();
   const link = `${env.SITE_URL}/reset.html?token=${token}`;
   try {
-    await env.EMAIL.send({
-      to: row.email, from: { email: env.EMAIL_FROM || `no-reply@${new URL(env.SITE_URL).hostname}`, name: 'Fabliau' },
+    await sendEmail(env, fetcher, {
+      to: row.email,
       subject: 'Reset your Fabliau password',
       text: `Someone asked to reset the password for your Fabliau account.\n\nChoose a new password here (the link works for 1 hour):\n${link}\n\nIf this wasn't you, ignore this email.`,
       html: `<p>Someone asked to reset the password for your Fabliau account.</p><p><a href="${link}">Choose a new password</a> (the link works for 1 hour).</p><p>If this wasn't you, ignore this email.</p>`,
     });
   } catch (e) {
-    console.error('Reset email failed', e.code, e.message);
+    console.error('Reset email failed', e.message);
   }
   return { ok: true };
 }

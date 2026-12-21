@@ -12,8 +12,8 @@ Run inside `worker/` on your PC, in this order:
     npx wrangler d1 execute folio-ai --remote --file=schema.sql     # done 2026-12-10 (safe to re-run)
     npx wrangler deploy                                             # site + API on fabliau.app
 
-Password reset emails: `npx wrangler email sending enable fabliau.app`, then uncomment `[[send_email]]` in
-`wrangler.toml` and deploy again.
+Password reset emails are sent with Resend (free plan): add `fabliau.app` at resend.com/domains with the DNS
+records it shows, create an API key, then `npx wrangler secret put RESEND_API_KEY` and `npx wrangler deploy`.
 
 Then:
 1. Open https://fabliau.app and sign in with your old account. The first sign-in checks the password against
