@@ -65,8 +65,30 @@ export async function reauthenticateWithCredential(_user, cred) {
 }
 // Deleting needs the password; the server cancels billing and erases files, data and the sign-in.
 export async function deleteAccount(password) { await call('/api/account', { password }, 'DELETE'); signedOut(); }
-export const requestPasswordReset = email => call('/api/auth/reset', { email });
-export const confirmPasswordReset = (resetToken, password) => call('/api/auth/reset/confirm', { token: resetToken, password });
+// A new reset email can be asked for once a minute. The time is kept so a refresh doesn't restart or skip the wait.
+const SENT = 'fabliau_reset_sent';
+export const resetWait = () => Math.max(0, Math.min(60, Math.ceil((Number(store.get(SENT)) + 60000 - Date.now()) / 1000) || 0));
+// Shows "Wait 60s" on a button and counts down, then gives the button its own label back.
+export function resetCountdown(button) {
+  button.dataset.label ||= button.textContent;
+  clearInterval(button.timer);
+  const tick = () => {
+    const left = resetWait();
+    button.disabled = left > 0;
+    button.textContent = left ? `Wait ${left}s` : button.dataset.label;
+    if (!left) clearInterval(button.timer);
+  };
+  button.timer = setInterval(tick, 250);
+  tick();
+}
+export async function requestPasswordReset(email) {
+  // Light gets the light email; dark and everything else get the dark one.
+  const r = await call('/api/auth/reset', { email, theme: store.get('folio_theme') === 'light' ? 'light' : 'dark' });
+  store.set(SENT, String(Date.now()));
+  return r;
+}
+export const confirmPasswordReset = (email, code, password) => call('/api/auth/reset/confirm', { email, code, password });
+export const secureAccount = secureToken => call('/api/auth/reset/secure', { token: secureToken });
 export const runImportStep = () => call('/api/import', {});
 export const api = call;
 

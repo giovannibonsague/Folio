@@ -30,7 +30,8 @@ SITE_URL = "https://fabliau.app"
 # The Web API key is public (it was in the old site's code); it is not an admin key.
 FIREBASE_DB_URL = "https://group-chat-9f06f-default-rtdb.firebaseio.com"
 FIREBASE_API_KEY = "AIzaSyCIVXdfzyovmWgPTTzCdF4MvNvZEEempU0"
-# Password reset emails are sent from this address (fabliau.app must be set up for Cloudflare Email Sending)
+# Password reset emails are sent from this address through Resend (fabliau.app must be verified there).
+# The key is a secret:  npx wrangler secret put RESEND_API_KEY
 EMAIL_FROM = "no-reply@fabliau.app"
 STRIPE_PRICE_PRO_MONTH = "price_1Ukxz8RUWs6riiEWQw1kQs8Y"
 STRIPE_PRICE_PRO_YEAR = "price_1Uky1bRUWs6riiEWvHy5FOUc"
@@ -52,9 +53,3 @@ bucket_name = "folio-files"
 # PDF export of documents (Browser Rendering). No extra package or secret is needed; this binding is all.
 [browser]
 binding = "BROWSER"
-
-# Password reset emails. Turn on after `npx wrangler email sending enable fabliau.app` succeeds:
-# remove the # from the next two lines and deploy again. Until then, reset requests for moved accounts say
-# emails aren't set up yet; accounts not moved yet still get Firebase's reset email.
-# [[send_email]]
-# name = "EMAIL"

@@ -76,6 +76,14 @@ CREATE TABLE IF NOT EXISTS deleted_accounts (
   deleted_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS deleted_accounts_email ON deleted_accounts (email);
+-- Password reset codes: one per account, hashed, single use.
+CREATE TABLE IF NOT EXISTS reset_codes (
+  user_id     TEXT PRIMARY KEY,
+  code_hash   TEXT NOT NULL,
+  secure_hash TEXT NOT NULL,          -- for "Secure my account" in the email
+  expires_at  INTEGER NOT NULL,
+  attempts    INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS resets (
   token_hash TEXT PRIMARY KEY,
   user_id    TEXT NOT NULL,
