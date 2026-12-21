@@ -33,10 +33,11 @@ async function loadPrefs() {
 const WORK = 25 * 60000, BREAK = 5 * 60000, KEY = 'folio_focus';
 const length = () => Math.min(180, Math.max(1, Math.round(prefs().focus) || 25)) * 60000;
 const state = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+const rest = () => Math.min(60, Math.max(1, Math.round(prefs().break) || BREAK / 60000)) * 60000;
 // What the timer should be at a given moment; credit is true when a work block has just been finished.
 function advance(s, now) {
   if (!s || s.paused || now < s.ends) return { next: s, credit: false };
-  if (s.phase === 'work') return { next: now < s.ends + BREAK ? { phase: 'break', ends: s.ends + BREAK, user: s.user } : null, credit: true };
+  if (s.phase === 'work') return { next: now < s.ends + rest() ? { phase: 'break', ends: s.ends + rest(), user: s.user } : null, credit: true };
   return { next: null, credit: false };
 }
 const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -66,7 +67,7 @@ function tick() {
     const { next, credit } = advance(s, Date.now());
     if (next !== s) {
       save(next);
-      if (credit) { window.FolioExtras?.add(5); toast('Focus block done. Take 5 minutes.'); }
+      if (credit) { window.FolioExtras?.add(5); toast(`Focus block done. Take ${rest() / 60000} minutes.`); }
       else if (s) toast('Break over.');
       s = next;
     }

@@ -166,11 +166,15 @@ function drawToc() {
     return el;
   }));
 }
+function space() { try { page.style.lineHeight = localStorage.getItem('fabliau_spacing') || ''; } catch { /* private window */ } }
+space();
+addEventListener('folio-device', space);
 function resize(percent) {
   size = Math.max(70, Math.min(200, percent));
   page.style.fontSize = size / 100 * 17 + 'px';
   try { localStorage.setItem('folio_epub_size', size); } catch { /* private window */ }
 }
+addEventListener('folio-device', () => { try { resize(+localStorage.getItem('folio_epub_size') || 100); } catch { /* private window */ } });
 // The text of each chapter, for reading a book without opening it.
 window.FolioBooks = { text: async (bytes, type) => (await (type === 'docx' ? parseDocx(bytes) : parse(bytes))).chapters.map(c => c.text) };
 window.openEPUB = async (file, dataUrl) => {

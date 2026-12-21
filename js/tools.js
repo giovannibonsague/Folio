@@ -230,6 +230,7 @@ function setMode(next) {
   refit();
 }
 mode.onclick = () => setMode(!reading);
+addEventListener('folio-device', () => { try { const next = localStorage.getItem('folio_mode') === 'reading'; if (next !== reading) setMode(next); } catch { /* private window */ } });
 const basicToolbar = showSelectionToolbar;
 showSelectionToolbar = sel => { if (!reading) basicToolbar(sel); };
 

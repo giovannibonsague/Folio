@@ -7,7 +7,10 @@ import { ApiError } from './util.js';
 import { STORAGE_BYTES } from './files.js';
 
 // The nodes Fabliau uses. Anything else is refused.
-export const NODES = ['files', 'chunks', 'folders', 'notes', 'annotations', 'drawings', 'bookmarks', 'history', 'aiChats', 'cardChats', 'profile', 'progress', 'srs'];
+// The nodes the old Firebase database had; the import and the Firebase clean-up only touch these.
+export const LEGACY_NODES = ['files', 'chunks', 'folders', 'notes', 'annotations', 'drawings', 'bookmarks', 'history', 'aiChats', 'cardChats', 'profile', 'progress', 'srs'];
+// Documents the user writes in Fabliau (one row each: documents/<id>) are new here and were never in Firebase.
+export const NODES = [...LEGACY_NODES, 'documents'];
 // How many path parts make one row; e.g. "notes/<id>" or "drawings/<file>/<page>".
 const DEPTH = { chunks: 3, drawings: 3, annotations: 3 };
 export const MAX_ROW = 1_900_000; // D1 keeps values up to 2 MB

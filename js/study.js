@@ -200,6 +200,7 @@ let decks = [], srs = {}, session = null, reviewing = false, scope = 'all';
 // Typing answers into blank cards can be switched off; the choice is remembered on this device.
 let typeAnswers = (() => { try { return localStorage.getItem('fabliau_review_typing') !== '0'; } catch { return true; } })();
 const setTyping = on => { typeAnswers = on; try { localStorage.setItem('fabliau_review_typing', on ? '1' : '0'); } catch {} };
+addEventListener('folio-device', () => { try { typeAnswers = localStorage.getItem('fabliau_review_typing') !== '0'; } catch {} });
 const isDue = c => !srs[c.id] || srs[c.id].due <= Date.now();
 async function renderReview() {
   const root = $('review-page');
@@ -484,5 +485,5 @@ const basicDash = renderDash;
 renderDash = () => { basicDash(); refresh(); };
 // One card into the document's own deck, creating the deck the first time.
 const addCard = (file, front, back) => saveCards(file, [{ front, back }]);
-window.FolioStudy = { openAt, schedule, gapCard, ankiText, addCard, api };
+window.FolioStudy = { exportAll: async () => { await loadMarks(); await exportNotes(); }, openAt, schedule, gapCard, ankiText, addCard, api };
 })();

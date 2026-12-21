@@ -63,6 +63,10 @@ Paying customers are upgraded automatically by the Stripe webhook (below).
 Documents are stored in the R2 bucket `folio-files` through the Worker (no base64 overhead, no download fees).
 Endpoints: `GET /api/files`, `PUT|GET|DELETE /api/files/:id` (GET supports `Range`).
 
+## PDF export of documents (Browser Rendering)
+
+`POST /api/pdf` turns a document the user wrote (Documents page) into a PDF with Cloudflare Browser Rendering. Pro and Ultra only; the Worker checks the plan, so the browser can't skip it. The `[browser]` binding in `wrangler.toml` is all it needs: no package and no secret. Deploy as usual with `npx wrangler deploy`. Check Browser Rendering's usage limits on your Cloudflare plan in the dashboard. If the binding is missing the route answers 501 and the page shows an error instead of a file.
+
 ## Storage limits
 Free 40 MB, Pro 1 GB, Ultra 5 GB, up to 100 MB per file. Documents in R2 and everything else the user saves
 (notes, highlights, drawings, flashcards) count together. `TOTAL_STORAGE_BYTES` caps all users together.
@@ -86,6 +90,7 @@ All plans: 10 requests a minute. `DAILY_GLOBAL_LIMIT` caps total daily AI calls 
 - `POST /api/billing/checkout` `{ plan, interval }`, `POST /api/billing/portal`, `POST /api/billing/webhook` (Stripe)
 - `DELETE /api/account` `{ password }` (cancels billing and erases files, data and the sign-in)
 - `GET|POST /api/decks`, `DELETE /api/decks/:id`, `GET|POST /api/decks/:id/cards`
+- `POST /api/pdf` `{ title, html, paper: letter|a4 }` returns a PDF (Pro and Ultra)
 
 Errors are `{ error, message, upgrade? }`: 402 means an upgrade is needed, 429 means a limit that upgrading
 won't lift right now (rate limit, daily safety cap, or Ultra's monthly cap).

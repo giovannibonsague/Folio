@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<!-- © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. -->
+<html lang="en">
+<head>
+<script>/* Fabliau moved to fabliau.app */if(location.hostname.endsWith('github.io'))location.replace('https://fabliau.app'+location.pathname.replace(/^\/Folio/i,'')+location.search+location.hash);</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Fabliau — Documents</title>
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#131316">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<link rel="expect" href="#nav-ready" blocking="render">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/ai.css">
+<link rel="stylesheet" href="css/tools.css">
+<link rel="stylesheet" href="css/viewer.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/documents.css">
+</head>
+<body data-page="documents">
+<div id="main">
+<div id="page-documents" class="page active">
+    <header class="topbar">
+      <div class="crumb"><a class="wordmark" href="index.html">Fabliau</a><span class="slash m" aria-hidden="true">/</span><h1>Documents</h1><span class="slash d" aria-hidden="true">/</span><span class="sub" id="pg-sub"></span></div>
+      <div class="actions"><button type="button" class="btn btn-ghost" id="dc-from"><span data-ico="marker"></span>From a book</button><button type="button" class="btn btn-primary" id="dc-new"><span data-ico="plus"></span>New Document</button></div>
+    </header>
+    <div id="docs-page">
+      <section class="dc-index" aria-label="Your documents">
+        <div class="dc-find"><label class="search-box"><span data-ico="search"></span><input type="text" id="dc-search" placeholder="Search documents…" aria-label="Search documents"></label></div>
+        <ul id="dc-list"></ul>
+      </section>
+      <section class="dc-editor" aria-label="Document editor">
+        <p class="dc-pick" id="dc-pick" hidden>Select a document, or make a new one.</p>
+        <div id="dc-form" hidden>
+          <button type="button" class="link dc-back" id="dc-back">← All documents</button>
+          <div class="dc-bar" role="toolbar" aria-label="Formatting" id="dc-bar">
+            <div class="dc-barrow">
+              <select class="sel" id="dc-block" aria-label="Text style"><option value="p">Paragraph</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option></select>
+              <select class="sel" id="dc-font" aria-label="Font"><option value="serif">Serif</option><option value="sans-serif">Sans</option><option value="monospace">Mono</option></select>
+              <span class="dc-group">
+                <button type="button" data-cmd="bold" title="Bold" aria-label="Bold"><b>B</b></button><button type="button" data-cmd="italic" title="Italic" aria-label="Italic"><i>I</i></button><button type="button" data-cmd="underline" title="Underline" aria-label="Underline"><u>U</u></button><button type="button" data-cmd="strikeThrough" title="Strikethrough" aria-label="Strikethrough"><s>S</s></button>
+                <span class="dc-pop"><button type="button" id="dc-color" title="Text color" aria-label="Text color" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 16 6-12 6 12M8.5 11.5h7"/></svg><i class="dc-bar-swatch" id="dc-color-chip"></i></button><div class="dc-swatches" id="dc-swatches" hidden><button type="button" data-color="#1c1a17" title="Default" aria-label="Default"><i style="background:#1c1a17"></i></button><button type="button" data-color="#9a6a14" title="Gold" aria-label="Gold"><i style="background:#9a6a14"></i></button><button type="button" data-color="#b3261e" title="Red" aria-label="Red"><i style="background:#b3261e"></i></button><button type="button" data-color="#2e7d4f" title="Green" aria-label="Green"><i style="background:#2e7d4f"></i></button><button type="button" data-color="#2f5d9e" title="Blue" aria-label="Blue"><i style="background:#2f5d9e"></i></button><button type="button" data-color="#6c6558" title="Gray" aria-label="Gray"><i style="background:#6c6558"></i></button></div></span>
+              </span>
+              <span class="dc-group">
+                <button type="button" data-cmd="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></button><button type="button" data-cmd="insertOrderedList" title="Numbered list" aria-label="Numbered list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10M4 5l1.5-1v4M3.5 14.5c.6-1 2.5-.8 2.5.4 0 1-2.5 1.7-2.5 2.6H6"/></svg></button><button type="button" data-act="quote" title="Quote" aria-label="Quote"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11V8a3 3 0 0 1 3-3M5 11h4v6H5ZM14 11V8a3 3 0 0 1 3-3M14 11h4v6h-4Z"/></svg></button>
+              </span>
+              <span class="dc-group">
+                <button type="button" data-align="" title="Align left" aria-label="Align left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg></button><button type="button" data-align="ta-c" title="Center" aria-label="Center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button><button type="button" data-align="ta-r" title="Align right" aria-label="Align right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></svg></button><button type="button" data-align="ta-j" title="Justify" aria-label="Justify"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg></button>
+              </span>
+            </div>
+            <div class="dc-barrow">
+              <span class="dc-group">
+                <button type="button" data-act="link" title="Link (Ctrl+K)" aria-label="Link (Ctrl+K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></button><button type="button" data-act="image" title="Insert image" aria-label="Insert image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg></button><button type="button" data-act="table" title="Insert table" aria-label="Insert table"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></button><button type="button" data-cmd="insertHorizontalRule" title="Divider" aria-label="Divider"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16"/></svg></button><button type="button" data-act="pagebreak" title="Page break (starts a new page in the PDF)" aria-label="Page break (starts a new page in the PDF)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h2.5M10.750 12h2.5M17.5 12H20M7 4v5h10V4M7 20v-5h10v5"/></svg></button>
+              </span>
+              <span class="dc-group">
+                <button type="button" data-act="find" title="Find and replace" aria-label="Find and replace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button><button type="button" data-cmd="undo" title="Undo" aria-label="Undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button type="button" data-cmd="redo" title="Redo" aria-label="Redo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+              </span>
+              <span class="dc-group dc-tabletools" id="dc-tabletools" hidden>
+                <button type="button" data-tbl="row+">+ Row</button><button type="button" data-tbl="col+">+ Column</button><button type="button" data-tbl="row-">− Row</button><button type="button" data-tbl="col-">− Column</button><button type="button" data-tbl="del">Delete table</button>
+              </span>
+            </div>
+            <form class="dc-linkbar" id="dc-linkbar" hidden><input type="text" id="dc-url" placeholder="https://…" aria-label="Link address" autocomplete="off"><button type="submit" class="btn btn-primary">Apply</button><button type="button" class="btn btn-ghost" id="dc-unlink">Remove link</button></form>
+            <form class="dc-findbar" id="dc-findbar" hidden>
+              <input type="text" id="dc-find-q" placeholder="Find" aria-label="Find in document" autocomplete="off">
+              <span class="mono dc-find-n" id="dc-find-n" role="status"></span>
+              <button type="button" class="dc-mini" id="dc-find-prev" title="Previous match" aria-label="Previous match"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button>
+              <button type="button" class="dc-mini" id="dc-find-next" title="Next match" aria-label="Next match"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+              <input type="text" id="dc-find-r" placeholder="Replace with" aria-label="Replace with" autocomplete="off">
+              <button type="button" class="btn btn-ghost" id="dc-rep-one">Replace</button><button type="button" class="btn btn-ghost" id="dc-rep-all">Replace all</button>
+              <button type="button" class="dc-mini" id="dc-find-x" title="Close" aria-label="Close find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            </form>
+            <input type="file" id="dc-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+          </div>
+          <div class="dc-paper">
+            <input type="text" id="dc-title" placeholder="Untitled document" aria-label="Document title" maxlength="200">
+            <div id="dc-body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Document" spellcheck="true" data-placeholder="Start writing…"></div>
+          </div>
+          <div class="dc-foot">
+            <div><span class="mono" id="dc-words">0 words</span><span id="dc-status" role="status"></span></div>
+            <div><button type="button" class="btn btn-ghost" id="dc-delete">Delete</button><button type="button" class="btn btn-primary" id="dc-export"><span data-ico="pdf"></span>Export…</button></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div id="dc-dialog" class="dc-modal" role="dialog" aria-modal="true" aria-labelledby="dc-dialog-title" hidden>
+  <div class="dc-modal-box">
+    <h3 id="dc-dialog-title">New document from a book</h3>
+    <p class="dc-modal-sub">Pick a book and what to bring in. You can edit everything afterwards.</p>
+    <label class="dc-field"><span class="eyebrow">Book</span><select class="sel" id="dc-src-file" aria-label="Book"></select></label>
+    <fieldset class="dc-checks"><legend class="eyebrow">Include</legend>
+      <label><input type="checkbox" id="dc-inc-hl" checked> Highlights <span class="mono" id="dc-n-hl"></span></label>
+      <label><input type="checkbox" id="dc-inc-notes" checked> Notes and saved quotes <span class="mono" id="dc-n-notes"></span></label>
+      <label><input type="checkbox" id="dc-inc-cards"> Flashcards <span class="mono" id="dc-n-cards"></span></label>
+    </fieldset>
+    <p class="dc-modal-msg" id="dc-src-msg" role="status"></p>
+    <div class="dc-modal-actions"><button type="button" class="btn btn-ghost" id="dc-src-cancel">Cancel</button><button type="button" class="btn btn-primary" id="dc-src-make">Create document</button></div>
+  </div>
+</div>
+
+<div id="dc-tpl-dialog" class="dc-modal" role="dialog" aria-modal="true" aria-labelledby="dc-tpl-title" hidden>
+  <div class="dc-modal-box dc-wide">
+    <h3 id="dc-tpl-title">New document</h3>
+    <p class="dc-modal-sub">Start blank, or from a layout you can fill in.</p>
+    <div class="dc-tpls" id="dc-tpls"></div>
+    <div class="dc-modal-actions"><button type="button" class="btn btn-ghost" id="dc-tpl-cancel">Cancel</button></div>
+  </div>
+</div>
+
+<div id="dc-export-dialog" class="dc-modal" role="dialog" aria-modal="true" aria-labelledby="dc-export-title" hidden>
+  <div class="dc-modal-box">
+    <h3 id="dc-export-title">Export</h3>
+    <p class="dc-modal-sub">PDF export is included with Pro and Ultra.</p>
+    <label class="dc-field"><span class="eyebrow">Paper</span><select class="sel" id="dc-x-paper" aria-label="Paper size"><option value="letter">Letter</option><option value="a4">A4</option></select></label>
+    <fieldset class="dc-checks"><legend class="eyebrow">Pages</legend>
+      <label><input type="checkbox" id="dc-x-cover"> Cover page</label>
+      <div class="dc-cover-fields" id="dc-cover-fields" hidden>
+        <input type="text" id="dc-x-sub" placeholder="Subtitle (optional)" aria-label="Subtitle" maxlength="200" autocomplete="off">
+        <input type="text" id="dc-x-author" placeholder="Author (optional)" aria-label="Author" maxlength="100" autocomplete="off">
+      </div>
+      <label><input type="checkbox" id="dc-x-toc"> Contents list from your headings</label>
+      <label><input type="checkbox" id="dc-x-header"> Title at the top of every page</label>
+      <label><input type="checkbox" id="dc-x-numbers" checked> Page numbers</label>
+    </fieldset>
+    <p class="dc-modal-msg" id="dc-x-msg" role="status"></p>
+    <div class="dc-modal-actions"><button type="button" class="btn btn-ghost" id="dc-x-cancel">Cancel</button><button type="button" class="btn btn-ghost" id="dc-x-md">Markdown</button><button type="button" class="btn btn-primary" id="dc-pdf">Make PDF</button></div>
+  </div>
+</div>
+
+<!-- BOOT: shown until Firebase reports whether someone is signed in -->
+<div id="boot-screen" role="status" aria-live="polite">
+  <div class="auth-logo">Fabliau</div>
+  <div class="spinner" id="boot-spinner" style="width:32px;height:32px"></div>
+  <p id="boot-msg">Checking your sign-in…</p>
+  <button class="btn btn-ghost" id="boot-retry" style="display:none" onclick="location.reload()">Try again</button>
+</div>
+<script>
+window._bootTimer=setTimeout(()=>{
+  document.getElementById('boot-msg').textContent='This is taking longer than usual. Check your connection.';
+  document.getElementById('boot-retry').style.display='';
+},10000);
+// Already signed in: no loading screen between pages.
+try{if(localStorage.getItem('fabliau_session'))document.getElementById('boot-screen').style.display='none'}catch(e){}
+</script>
+
+<script src="js/shared.js"></script>
+<div id="nav-ready" hidden></div>
+<script type="module" src="js/session.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/mac.js"></script>
+<script src="js/app.js"></script>
+<script src="js/ai-config.js"></script>
+<script src="js/files.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/picker.js"></script>
+<script src="js/reader.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/epub.js"></script>
+<script src="js/offline.js"></script>
+<script src="js/study.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/more.js"></script>
+<script src="js/ai-text.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/vui.js"></script>
+<script src="js/documents.js"></script>
+</body>
+</html>

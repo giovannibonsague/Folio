@@ -8,6 +8,7 @@ const NEEDS = {
   compare: ['pro', 'Comparing documents'],
   extract: ['pro', 'Extracting pages'],
   folders: ['ultra', 'Importing whole folders'],
+  pdf: ['pro', 'Exporting documents as PDF'],
 };
 const RANK = { free: 0, pro: 1, ultra: 2 };
 const cacheKey = () => 'folio_plan_' + uid();
