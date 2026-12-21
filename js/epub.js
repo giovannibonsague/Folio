@@ -166,6 +166,9 @@ function drawToc() {
     return el;
   }));
 }
+function space() { try { page.style.lineHeight = localStorage.getItem('fabliau_spacing') || ''; } catch { /* private window */ } }
+space();
+addEventListener('folio-device', space);
 function resize(percent) {
   size = Math.max(70, Math.min(200, percent));
   page.style.fontSize = size / 100 * 17 + 'px';

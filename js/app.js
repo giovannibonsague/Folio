@@ -9,7 +9,7 @@ let curPage=document.body.dataset.page;
 const PAGE_URLS={dashboard:'index.html',files:'files.html',history:'history.html',account:'account.html',ai:'ai.html',highlights:'highlights.html',review:'review.html'};
 let pdfDoc=null,pdfPage=1,pdfTotal=0,pdfScale=1.5,pdfDataUrl=null,pdfNativeW=0,pdfNativeH=0;
 let activeFileId=null,activeFileType=null,activeFileObj=null;
-let activeTool=null,drawColor='#ffd632',penSize=3,opacity=1;
+let activeTool=null,drawColor=(()=>{try{return localStorage.getItem('fabliau_color')||'#ffd632'}catch(e){return '#ffd632'}})(),penSize=3,opacity=1;
 let isDrawing=false,lastX=0,lastY=0,shapeSnap=null;
 let drawCtx=null,pptxDrawCtx=null;
 let annotations={};
@@ -1623,7 +1623,9 @@ function ttsBuildVoices(){
     });
   }
   TTS_VOICES=list;
-  if(!TTS_VOICES.find(v=>v.id===ttsActiveVoiceId))ttsActiveVoiceId=TTS_VOICES[0]?.id||'';
+  let saved='';try{saved=localStorage.getItem('fabliau_voice')||''}catch(e){}
+  if(TTS_VOICES.some(v=>v.id===saved))ttsActiveVoiceId=saved;
+  else if(!TTS_VOICES.some(v=>v.id===ttsActiveVoiceId))ttsActiveVoiceId=TTS_VOICES[0]?.id||'';
   const grid=document.getElementById('tts-voice-grid');
   if(!grid)return;
   grid.innerHTML=TTS_VOICES.length?TTS_VOICES.map(v=>`
@@ -1643,6 +1645,7 @@ function initTTSPanel(){
 
 function ttsSelectVoice(id){
   ttsActiveVoiceId=id;
+  try{localStorage.setItem('fabliau_voice',id)}catch(e){}
   document.querySelectorAll('.tts-voice-card').forEach(c=>c.classList.toggle('active',c.dataset.voice===id));
   // Preview: speak the voice name briefly
   const v=TTS_VOICES.find(x=>x.id===id);
@@ -1980,6 +1983,19 @@ function setTheme(t){
   localStorage.setItem('folio_theme',t);
 }
 setTheme(currentTheme);
+
+// Settings kept on this device that apply to every page.
+function applyDevice(){
+  let still,color,rate;
+  try{still=localStorage.getItem('fabliau_still');color=localStorage.getItem('fabliau_color');rate=localStorage.getItem('fabliau_rate')}catch(e){return}
+  document.documentElement.classList.toggle('still',still==='1');
+  if(color)drawColor=color;
+  const slider=document.getElementById('tts-rate');
+  if(slider&&rate){slider.value=rate;document.getElementById('tts-rate-val').textContent=rate+'×'}
+}
+applyDevice();
+addEventListener('folio-device',applyDevice);
+document.addEventListener('change',e=>{if(e.target.id==='tts-rate')try{localStorage.setItem('fabliau_rate',e.target.value)}catch(err){}});
 
 // ═══════════════════════════════════════════════════
 // FULLSCREEN READING MODE

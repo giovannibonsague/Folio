@@ -284,6 +284,10 @@ kbd{font:500 10px var(--mono);color:var(--text2)}
 .set-tabs button[aria-selected="true"]{color:var(--primary-text)}
 #settings-basic,.set-panel{display:flex;flex-direction:column;gap:32px;animation:rise .3s var(--ease) both}
 .set-panel[hidden]{display:none}
+.set-select{width:min(260px,100%)}
+.row-btns .set-select{width:200px}
+#page-account .set-meter{width:min(320px,100%)}
+html.still *:not(.spinner),html.still *::before,html.still *::after{animation-duration:.001ms!important;animation-delay:0s!important;transition-duration:.001ms!important;transition-delay:0s!important;scroll-behavior:auto!important}
 .segmented{display:flex;gap:4px;flex-wrap:wrap}
 .segmented button{min-width:40px;height:26px;padding:0 12px;border-radius:var(--r8);border:1px solid var(--border);background:var(--bg2);font:600 11px var(--mono);color:var(--text2);cursor:pointer;transition:background .25s var(--ease),border-color .25s,color .25s}
 .segmented button.on{background:var(--accent3);border-color:var(--border2);color:var(--primary-text)}

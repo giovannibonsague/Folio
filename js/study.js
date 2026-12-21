@@ -485,5 +485,5 @@ const basicDash = renderDash;
 renderDash = () => { basicDash(); refresh(); };
 // One card into the document's own deck, creating the deck the first time.
 const addCard = (file, front, back) => saveCards(file, [{ front, back }]);
-window.FolioStudy = { openAt, schedule, gapCard, ankiText, addCard, api };
+window.FolioStudy = { exportAll: async () => { await loadMarks(); await exportNotes(); }, openAt, schedule, gapCard, ankiText, addCard, api };
 })();
