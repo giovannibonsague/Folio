@@ -171,3 +171,18 @@ test('a deleted account is not brought back by its old Firebase sign-in', async 
   assert.equal(fresh.body.user.importing, false);
   assert.equal(s.env.DB.sql.prepare('SELECT COUNT(*) AS n FROM imports').get().n, 0);
 });
+
+test('guesses sent all at once are limited too', async () => {
+  const s = await setup();
+  await signupAs(s, 'a@test.dev', 'rightpass');
+  const tries = await Promise.all(Array.from({ length: 40 }, () => s.call('/api/auth/login', { ...anon, body: { email: 'a@test.dev', password: 'x' } })));
+  assert.equal(tries.filter(r => r.body.error === 'wrong_password').length, 10);
+  assert.equal(tries.filter(r => r.status === 429).length, 30);
+});
+
+test('guessing an old password through sign-up counts toward the sign-in limit', async () => {
+  const s = await setup({ FIREBASE_API_KEY: 'k', FIREBASE_DB_URL: 'https://db.test' });
+  s.outside.handler = async url => Response.json({ error: { message: url.includes(':signUp') ? 'EMAIL_EXISTS' : 'INVALID_LOGIN_CREDENTIALS' } }, { status: 400 });
+  for (let i = 0; i < 10; i++) assert.equal((await signupAs(s, 'old@test.dev', 'guess' + i + 'xx')).body.error, 'email_taken');
+  assert.equal((await signupAs(s, 'old@test.dev', 'guessmore')).status, 429);
+});

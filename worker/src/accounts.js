@@ -49,9 +49,6 @@ const cleanName = n => String(n || '').trim().slice(0, 80);
 async function hit(db, bucket) {
   return (await db.prepare('INSERT INTO rate_windows (bucket, hits) VALUES (?, 1) ON CONFLICT(bucket) DO UPDATE SET hits = hits + 1 RETURNING hits').bind(bucket).first()).hits;
 }
-async function hits(db, bucket) {
-  return (await db.prepare('SELECT hits FROM rate_windows WHERE bucket = ?').bind(bucket).first())?.hits || 0;
-}
 const tooMany = () => new ApiError(429, 'too_many_attempts', 'Too many attempts. Try again in an hour.');
 const windowOf = (request, email, now) => ({ hour: Math.floor(now / 3600000), ip: request.headers.get('cf-connecting-ip') || 'unknown', email: email.toLowerCase() });
 
@@ -59,13 +56,15 @@ const windowOf = (request, email, now) => ({ hour: Math.floor(now / 3600000), ip
 // failing from their own address can't lock the real owner out. Resets and sign-ups have buckets of their own.
 const LOGIN_LIMITS = { pair: 10, ip: 100, email: 200 };
 const loginBuckets = w => ({ pair: `login:ei:${w.email}:${w.ip}:${w.hour}`, ip: `login:ip:${w.ip}:${w.hour}`, email: `login:e:${w.email}:${w.hour}` });
-async function checkLogin(db, request, email, now) {
+// A try is counted before the password is checked, so guesses sent at the same moment can't all slip through.
+// Returns a function that takes the count back once the password turns out to be right.
+async function reserveLogin(db, request, email, now) {
   const b = loginBuckets(windowOf(request, email, now));
-  for (const k of Object.keys(b)) if (await hits(db, b[k]) >= LOGIN_LIMITS[k]) throw tooMany();
-}
-async function failLogin(db, request, email, now) {
-  const b = loginBuckets(windowOf(request, email, now));
-  for (const k of Object.keys(b)) await hit(db, b[k]);
+  const release = () => Promise.all(Object.values(b).map(k => db.prepare('UPDATE rate_windows SET hits = hits - 1 WHERE bucket = ?').bind(k).run()));
+  let over = false;
+  for (const k of Object.keys(b)) if (await hit(db, b[k]) > LOGIN_LIMITS[k]) over = true;
+  if (over) { await release(); throw tooMany(); } // a refused try isn't counted
+  return release;
 }
 // Every call counts: one address can sign up or ask for resets only so often, and one email only so many resets.
 async function limitCalls(db, request, email, now, kind, perEmail, perIp) {
@@ -103,28 +102,33 @@ export async function signup(env, request, body, fetcher, now = Date.now()) {
     throw new ApiError(409, 'email_taken', 'That email already has an account. Sign in instead.');
   // Someone signing up again with their old Firebase account and password is simply signed in,
   // unless they deleted that account: then it stays deleted and they start fresh.
+  // This checks a password against the old site too, so it shares the sign-in limit.
+  const release = await reserveLogin(env.DB, request, email, now);
   const legacy = await firebaseSignIn(env, email, password, fetcher);
-  if (legacy && !(await deletedId(env.DB, legacy.localId))) return signedIn(env, await adoptLegacy(env, legacy, password, now), now);
+  if (legacy && !(await deletedId(env.DB, legacy.localId))) { await release(); return signedIn(env, await adoptLegacy(env, legacy, password, now), now); }
   if (!(await deletedEmail(env.DB, email)) && await firebaseEmailTaken(env, email, fetcher))
     throw new ApiError(409, 'email_taken', 'That email already has an account. Sign in instead.');
   const row = { user_id: crypto.randomUUID().replace(/-/g, '').slice(0, 28), email, name: name || null, ...(await hashPassword(password)), created_at: now };
   await env.DB.prepare('INSERT INTO accounts (user_id, email, name, pw_hash, pw_salt, pw_iter, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(row.user_id, row.email, row.name, row.pw_hash, row.pw_salt, row.pw_iter, row.created_at).run();
+  await release();
   return signedIn(env, row, now);
 }
 
 export async function login(env, request, body, fetcher, now = Date.now()) {
   const email = cleanEmail(body.email), password = String(body.password || '');
-  await checkLogin(env.DB, request, email, now);
-  const wrong = async () => { await failLogin(env.DB, request, email, now); return new ApiError(400, 'wrong_password', 'Email or password is incorrect.'); };
+  const release = await reserveLogin(env.DB, request, email, now);
+  const wrong = () => new ApiError(400, 'wrong_password', 'Email or password is incorrect.');
   const row = await env.DB.prepare('SELECT * FROM accounts WHERE email = ?').bind(email).first();
   if (row) {
-    if (!(await passwordMatches(row, password))) throw await wrong();
+    if (!(await passwordMatches(row, password))) throw wrong();
+    await release();
     return signedIn(env, row, now);
   }
   const legacy = await firebaseSignIn(env, email, password, fetcher);
   // A deleted account stays deleted even though its Firebase sign-in may still exist.
-  if (!legacy || await deletedId(env.DB, legacy.localId)) throw await wrong();
+  if (!legacy || await deletedId(env.DB, legacy.localId)) throw wrong();
+  await release();
   return signedIn(env, await adoptLegacy(env, legacy, password, now), now);
 }
 
