@@ -175,6 +175,15 @@ test('map book: Pro only, 10 new pieces cost 1 credit, repeats are free', async 
   r = await s.call('/api/ai/study', { body: { action: 'map_book', documentId: 'book', pieces: pieces(15) } });
   assert.equal(r.body.result.length, 15); assert.equal(r.body.cost, 1); assert.equal(await used(), 3);
 });
+test('map book: every model call counts toward the daily cap', async () => {
+  const s = await setup({ DAILY_GLOBAL_LIMIT: '8' });
+  await s.setTier('alice', 'pro'); s.clearRate();
+  const r = await s.call('/api/ai/study', { body: { action: 'map_book', documentId: 'book', pieces: pieces(30) } });
+  assert.equal(s.model.calls.length, 8);
+  assert.equal(r.body.result.length, 8);
+  assert.equal(r.body.missing, 22);
+  assert.equal(r.body.cost, 1);
+});
 test('map book: a failing model costs nothing', async () => {
   const s = await setup();
   await s.setTier('alice', 'pro'); s.clearRate(); s.model.reply = 'fail';

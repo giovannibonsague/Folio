@@ -194,9 +194,9 @@ async function mapBook(env, db, acct, userId, input, fetcher) {
     await reserve(db, acct, cost);
     let firstError = null;
     try {
-      await globalLimit(db, env);
       for (let i = 0; i < todo.length; i += 5) {
-        const settled = await Promise.allSettled(todo.slice(i, i + 5).map(r => callModel(env, { action: 'summarize_piece', documentId: input.documentId, text: r.p.text }, fetcher)));
+        // Every model call counts toward the daily cap, not just the request.
+        const settled = await Promise.allSettled(todo.slice(i, i + 5).map(async r => { await globalLimit(db, env); return callModel(env, { action: 'summarize_piece', documentId: input.documentId, text: r.p.text }, fetcher); }));
         settled.forEach((s, j) => { if (s.status === 'fulfilled') todo[i + j].summary = s.value; else firstError ??= s.reason; });
       }
     } catch (e) { await refund(db, acct, cost); throw e; }
