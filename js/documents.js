@@ -11,6 +11,7 @@ let docs = null;           // null until the first load
 let draft = null;          // a new document that hasn't been written to yet
 let current = null;        // the document in the editor
 let dirty = false, timer = 0, queue = Promise.resolve();
+const unsaved = new Set(); // documents whose last save failed, so their changes exist only here
 
 const path = id => `users/${uid()}/documents${id ? '/' + id : ''}`;
 const stamp = d => d.updatedAt || d.createdAt || 0;
@@ -102,6 +103,9 @@ function save() {
   if (!d || !dirty) return queue;
   dirty = false;
   Object.assign(d, { title: title.value.trim(), html: cleanHtml(body.innerHTML), updatedAt: Date.now() });
+  return write(d);
+}
+function write(d) {
   queue = queue.then(async () => {
     const { id, ...data } = d;
     if (id) await dbSet(path(id), data);
@@ -110,11 +114,19 @@ function save() {
       if (draft === d) draft = null;
       if (!docs.some(x => x.id === d.id)) docs.push(d);
     }
+    unsaved.delete(d);
     if (current === d) status.textContent = 'Saved';
     drawList();
   }).catch(e => {
+    unsaved.add(d);
+    const final = e?.code === 'storage_full' || e?.code === 'too_large';
+    if (current !== d) {
+      // Another document is open by now, so this one is retried on its own.
+      if (final) toast(`Couldn't save "${d.title || 'Untitled'}". Open it and make room, or remove some images.`);
+      else setTimeout(() => { if (unsaved.has(d) && current !== d) write(d); }, 5000);
+      return;
+    }
     dirty = true;
-    if (current !== d) return;
     status.textContent = e?.code === 'storage_full' || e?.code === 'too_large'
       ? (e.code === 'storage_full' ? 'Your storage is full. Delete something or upgrade your plan.' : 'This document is too large to save. Remove some images.')
       : "Couldn't save. Your text is still here; it will try again.";
@@ -133,10 +145,11 @@ function open(d, fromClick) {
   if (fromClick) page.classList.add('editing');
   if (d === current) return;
   save();
-  if (draft && draft !== d && !draft.title && !textOf(draft.html)) draft = null; // an untouched new document is dropped
-  dirty = false;
+  if (draft && draft !== d && !unsaved.has(draft) && !draft.title && !textOf(draft.html)) draft = null; // an untouched new document is dropped
+  dirty = unsaved.has(d);
   show(d);
   drawList();
+  if (dirty) save();
 }
 function make(fields) {
   save();
@@ -403,6 +416,7 @@ del.onclick = async () => {
   dirty = false;
   try { await queue; if (d.id) await dbDel(path(d.id)); } catch { toast("Couldn't delete that document"); return; }
   docs = docs.filter(x => x.id !== d.id);
+  unsaved.delete(d);
   if (draft === d) draft = null;
   page.classList.remove('editing');
   show(all()[0] || null);
@@ -653,7 +667,7 @@ document.addEventListener('click', e => {
   save().then(() => { location.href = link.href; });
 }, true);
 addEventListener('pagehide', () => { save(); });
-addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+addEventListener('beforeunload', e => { if (dirty || unsaved.size) { e.preventDefault(); e.returnValue = ''; } });
 
 let watching = false;
 const basicLoad = loadData;
@@ -665,6 +679,7 @@ loadData = (...args) => {
       const fresh = Object.entries(s.val() || {}).map(([id, d]) => ({ id, ...d }));
       // The document being written keeps its own copy, so a refresh never overwrites what's on screen.
       if (current?.id && dirty) { const i = fresh.findIndex(d => d.id === current.id); if (i >= 0) fresh[i] = current; }
+      for (const d of unsaved) { const i = fresh.findIndex(x => x.id === d.id); if (i >= 0) fresh[i] = d; }
       const first = !docs;
       docs = fresh;
       if (first || !current) show(all()[0] || null);

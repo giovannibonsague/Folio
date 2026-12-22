@@ -170,8 +170,10 @@ const listeners = new Set();
 const overlaps = (a, b) => a === b || a.startsWith(b + '/') || b.startsWith(a + '/') || !a || !b;
 const channel = 'BroadcastChannel' in self ? new BroadcastChannel('fabliau-data') : null;
 async function refresh(l) {
+  const turn = l.turn = (l.turn || 0) + 1;
   try {
     const snap = await get(l.ref);
+    if (turn !== l.turn) return; // a newer read has started; this answer may be out of date
     const json = JSON.stringify(snap.val());
     if (json === l.last) return;
     l.last = json;
