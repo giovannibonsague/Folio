@@ -730,7 +730,7 @@ async function pagesFor(file, say) {
     if (!data) throw new Error("This document couldn't be loaded.");
     const bytes = Uint8Array.from(atob(data.slice(data.indexOf(',') + 1)), c => c.charCodeAt(0));
     if (file.type === 'pdf') {
-      const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
+      const doc = await pdfjsLib.getDocument({ data: bytes, isEvalSupported: false }).promise;
       pages = [];
       for (let n = 1; n <= doc.numPages; n++) {
         const content = await (await doc.getPage(n)).getTextContent();

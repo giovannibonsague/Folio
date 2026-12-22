@@ -9,6 +9,7 @@ import { study } from './study.js';
 import { checkout, portal, webhook, deleteAccount } from './billing.js';
 import { listFiles, putFile, getFile, deleteFile } from './files.js';
 import { renderPdf } from './pdf.js';
+import { cleanup } from './cleanup.js';
 
 const MAX_BODY = 200_000;
 const MAX_DATA_BODY = 2_000_000; // a drawing page or pasted image in notes
@@ -113,4 +114,9 @@ export async function handle(request, env, fetcher = (...a) => fetch(...a)) {
   }
 }
 
-export default { fetch: (request, env) => handle(request, env) };
+export default {
+  fetch: (request, env) => handle(request, env),
+  // Daily, off the request path (see wrangler.toml [triggers]): clears expired sessions and reset codes,
+  // the old AI result cache, and rate-limit counters whose window has long since closed.
+  scheduled: (event, env, ctx) => ctx.waitUntil(cleanup(env.DB)),
+};

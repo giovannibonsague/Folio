@@ -53,3 +53,8 @@ bucket_name = "folio-files"
 # PDF export of documents (Browser Rendering). No extra package or secret is needed; this binding is all.
 [browser]
 binding = "BROWSER"
+
+# Daily cleanup of expired sessions/reset codes, the old AI cache and spent rate-limit counters.
+# Midnight Pacific time.
+[triggers]
+crons = ["0 8 * * *"]

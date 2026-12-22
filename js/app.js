@@ -216,7 +216,7 @@ async function processUpload(file){
       const b64=(b64raw+'===').slice(0,Math.ceil(b64raw.length/4)*4);
       const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
       lbl.textContent='Analysing pages…';fill.style.width='50%';
-      const doc=await pdfjsLib.getDocument({data:bin,disableFontFace:true,disableRange:true}).promise;
+      const doc=await pdfjsLib.getDocument({data:bin,disableFontFace:true,disableRange:true,isEvalSupported:false}).promise;
       pages=doc.numPages;pgStatus.textContent=`${pages} pages total`;
       doc.destroy();
       fill.style.width='60%';
@@ -569,7 +569,7 @@ async function openPDF(file,dataUrl){
       throw new Error('Base64 decode failed — file may be corrupted. Please re-upload.');
     }
 
-    pdfDoc=await pdfjsLib.getDocument({data:bin}).promise;
+    pdfDoc=await pdfjsLib.getDocument({data:bin,isEvalSupported:false}).promise;
     pdfTotal=pdfDoc.numPages;
 
     // Restore saved page number for this file
@@ -2225,7 +2225,7 @@ async function startCompare(fileId){
   const b64=(data.split(',')[1]+'===').slice(0,Math.ceil(data.split(',')[1].length/4)*4);
   const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
   cmpDocA=pdfDoc;
-  cmpDocB=await pdfjsLib.getDocument({data:bin}).promise;
+  cmpDocB=await pdfjsLib.getDocument({data:bin,isEvalSupported:false}).promise;
   cmpPage=1;
   cmpTotal=Math.max(cmpDocA.numPages,cmpDocB.numPages);
   document.getElementById('cmp-left-title').textContent=activeFileObj?.name||'Document A';
