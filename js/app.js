@@ -894,6 +894,11 @@ async function downloadEditedFile(){
 }
 
 // ═══ SEARCH ═══
+// Snippets are text out of the document, so every piece is escaped; only the <mark> tags are ours.
+function markSnippet(text,terms,cs){
+  const found=new RegExp('('+[...terms].filter(Boolean).sort((a,b)=>b.length-a.length).map(reEsc).join('|')+')',cs?'g':'gi');
+  return text.split(found).map((part,i)=>i%2?`<mark>${esc(part)}</mark>`:esc(part)).join('');
+}
 async function runSearch(){
   if(!pdfDoc)return;
   const raw=document.getElementById('pdf-sq').value.trim();if(!raw)return;
@@ -917,14 +922,14 @@ async function runSearch(){
       const allT=cs?terms:terms.map(t=>t.toLowerCase());
       if(allT.every(t=>chk.includes(t))){
         const idx=chk.indexOf(allT[0]);const s=Math.max(0,idx-80),e=Math.min(txt.length,idx+180);
-        let snip=txt.slice(s,e);allT.forEach(t=>{snip=snip.replace(new RegExp(reEsc(t),cs?'g':'gi'),m=>`<mark>${m}</mark>`)});hits.push({snip});
+        hits.push({snip:markSnippet(txt.slice(s,e),allT,cs)});
       }
     } else {
       const term=cs?raw:raw.toLowerCase();const pat=new RegExp(ww?`\\b${reEsc(term)}\\b`:reEsc(term),cs?'g':'gi');
       const matches=[...chk.matchAll(pat)];
       matches.forEach(m=>{
         const idx=m.index;const s=Math.max(0,idx-60);const e=Math.min(txt.length,idx+raw.length+60);
-        let snip=txt.slice(s,e);snip=snip.replace(new RegExp(reEsc(raw),cs?'g':'gi'),m2=>`<mark>${m2}</mark>`);hits.push({snip});
+        hits.push({snip:markSnippet(txt.slice(s,e),[raw],cs)});
       });
     }
     if(hits.length)searchResults.push({page:pg,hits});
@@ -1335,7 +1340,7 @@ function renderAnnoList(){
   // Show annotations for current page
   const layer=activeFileType==='pptx'?document.getElementById('pptx-anno-layer'):(pageCanvases[pdfPage]?.annoLayer);
   if(!layer||!layer.children.length){list.innerHTML='<div style="font-size:12px;color:var(--text3);padding:4px 0">None on this page</div>';return}
-  list.innerHTML=[...layer.children].map((el,i)=>`<div class="anno-item"><span>${el.contentEditable==='true'?'<svg width="12" height="12" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5V3.5h10V5M8.5 3.5v10M6.5 13.5h4"/></svg> ':'<svg width="12" height="12" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5h10v10h-10z"/></svg> '}${el.contentEditable==='true'?(el.textContent.slice(0,16)||'text'):'element'} ${i+1}</span><button class="icon-btn" style="width:22px;height:22px" onclick="removeAnno(${i})" aria-label="Remove"><svg width="13" height="13" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l9 9M13 4l-9 9"/></svg></button></div>`).join('');
+  list.innerHTML=[...layer.children].map((el,i)=>`<div class="anno-item"><span>${el.contentEditable==='true'?'<svg width="12" height="12" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5V3.5h10V5M8.5 3.5v10M6.5 13.5h4"/></svg> ':'<svg width="12" height="12" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5h10v10h-10z"/></svg> '}${el.contentEditable==='true'?(esc(el.textContent.slice(0,16))||'text'):'element'} ${i+1}</span><button class="icon-btn" style="width:22px;height:22px" onclick="removeAnno(${i})" aria-label="Remove"><svg width="13" height="13" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l9 9M13 4l-9 9"/></svg></button></div>`).join('');
 }
 function removeAnno(i){
   const layer=activeFileType==='pptx'?document.getElementById('pptx-anno-layer'):(pageCanvases[pdfPage]?.annoLayer);
@@ -2390,7 +2395,7 @@ function renderSearchHistory(){
   const filtered=query?hist.filter(h=>h.toLowerCase().includes(query.toLowerCase())):hist;
   if(!filtered.length){el.remove();return}
   el.innerHTML=filtered.slice(0,8).map(h=>`
-    <div class="search-hist-item" onclick="useSearchHistory('${esc(h)}')">
+    <div class="search-hist-item" data-q="${esc(h)}" onclick="useSearchHistory(this.dataset.q)">
       <svg width="12" height="12" fill="none" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1.2"/><path d="M6 3.5V6l2 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
       ${esc(h)}
     </div>`).join('');
