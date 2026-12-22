@@ -81,9 +81,10 @@ export function resetCountdown(button) {
   button.timer = setInterval(tick, 250);
   tick();
 }
-export async function requestPasswordReset(email) {
-  // Light gets the light email; dark and everything else get the dark one.
-  const r = await call('/api/auth/reset', { email, theme: store.get('folio_theme') === 'light' ? 'light' : 'dark' });
+export async function requestPasswordReset(email, theme) {
+  // Light gets the light email; dark and everything else get the dark one. The caller says what is on screen;
+  // without that, the saved choice is used.
+  const r = await call('/api/auth/reset', { email, theme: (theme || store.get('folio_theme')) === 'light' ? 'light' : 'dark' });
   store.set(SENT, String(Date.now()));
   return r;
 }

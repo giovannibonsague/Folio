@@ -203,7 +203,7 @@ $('data-export').onclick = async () => {
 $('data-clear').onclick = async () => { await window.FolioOffline?.clear(); toast('Offline copies removed'); };
 $('pass-reset').onclick = async () => {
   $('pass-reset').disabled = true;
-  try { await _FB.requestPasswordReset(_FB.auth.currentUser.email); toast('Check your email for the code'); }
+  try { await _FB.requestPasswordReset(_FB.auth.currentUser.email, document.body.classList.contains('theme-light') ? 'light' : 'dark'); toast('Check your email for the code'); }
   catch (e) { toast(e.message || "Couldn't send the email"); }
   _FB.resetCountdown($('pass-reset'));
 };

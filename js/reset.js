@@ -41,7 +41,7 @@ function toCode(email) {
 async function send(email, button, msg) {
   button.disabled = true; say(msg, '', true);
   try {
-    const r = await requestPasswordReset(email);
+    const r = await requestPasswordReset(email, document.body.classList.contains('light') ? 'light' : 'dark');
     sent = { email, expires: Date.now() + 15 * 60000, device: r.device, location: r.location };
     save();
     toCode(email);
