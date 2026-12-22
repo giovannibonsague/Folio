@@ -203,7 +203,7 @@ export async function requestReset(env, request, body, fetcher, now = Date.now()
   // One live code per account: asking again replaces the last one.
   await env.DB.prepare('INSERT OR REPLACE INTO reset_codes (user_id, code_hash, secure_hash, expires_at, attempts) VALUES (?, ?, ?, ?, 0)')
     .bind(row.user_id, await sha256(`${row.user_id}:${code}`), await sha256(secure), now + CODE_MINUTES * 60000).run();
-  const theme = body.theme === 'light' ? 'light' : 'dark';
+  const theme = 'dark'; // the light design exists in reset-email.js but isn't used: the email is always dark
   try {
     await sendEmail(env, fetcher, { to: row.email, ...resetEmail({
       theme, email: row.email, code, ...who,

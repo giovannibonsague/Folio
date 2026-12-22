@@ -90,7 +90,7 @@ test('password reset by emailed code: stronger password, limited tries, single u
   assert.equal((await ask('nobody@test.dev')).status, 200);
   assert.equal(sent.length, 0);
   await ask('a@test.dev', 'light');
-  assert.match(sent[0].html, /color-scheme" content="light"/);
+  assert.match(sent[0].html, /color-scheme" content="dark"/); // always dark, even when light is asked for
   await ask('a@test.dev', 'sepia');
   assert.match(sent[1].html, /color-scheme" content="dark"/);
   const code = codeOf(sent[1]), wrong = code === '000000' ? '111111' : '000000';
