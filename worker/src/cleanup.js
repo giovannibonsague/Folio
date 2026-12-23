@@ -1,9 +1,10 @@
 /* © 2026 Fabliau. All rights reserved. Copying, modifying or redistributing this code or design without written permission is not allowed. */
 // Rows that nothing else ever deletes: sessions and reset codes outlive their own expiry, the AI result
-// cache grows forever, and every rate-limit window (one row per bucket) stays after its window has closed.
-// Run on a schedule (see wrangler.toml [triggers]), not on any request path.
+// cache grows forever, logged client errors pile up, and every rate-limit window (one row per bucket)
+// stays after its window has closed. Run on a schedule (see wrangler.toml [triggers]), not on any request path.
 const DAY = 86400000;
 const CACHE_MAX_AGE = 30 * DAY;
+const ERROR_MAX_AGE = 60 * DAY;
 const RATE_MAX_AGE = 7 * DAY;
 const BATCH = 1000;
 
@@ -23,6 +24,7 @@ export async function cleanup(db, now = Date.now()) {
     sessions: (await db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now).run()).meta.changes,
     reset_codes: (await db.prepare('DELETE FROM reset_codes WHERE expires_at <= ?').bind(now).run()).meta.changes,
     ai_cache: (await db.prepare('DELETE FROM ai_cache WHERE created_at <= ?').bind(now - CACHE_MAX_AGE).run()).meta.changes,
+    client_errors: (await db.prepare('DELETE FROM client_errors WHERE created_at <= ?').bind(now - ERROR_MAX_AGE).run()).meta.changes,
     rate_windows: 0,
   };
   let cursor = '';

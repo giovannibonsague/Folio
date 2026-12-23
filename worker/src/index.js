@@ -10,10 +10,12 @@ import { checkout, portal, webhook, deleteAccount } from './billing.js';
 import { listFiles, putFile, getFile, deleteFile } from './files.js';
 import { renderPdf } from './pdf.js';
 import { cleanup } from './cleanup.js';
+import { logClientError } from './errors.js';
 
 const MAX_BODY = 200_000;
 const MAX_DATA_BODY = 2_000_000; // a drawing page or pasted image in notes
 const MAX_PDF_BODY = 2_000_000; // one document's HTML
+const MAX_ERROR_BODY = 4_000; // a message and a stack trace, nothing more
 
 async function readJson(request, max = MAX_BODY) {
   const raw = await request.text();
@@ -53,6 +55,7 @@ export async function handle(request, env, fetcher = (...a) => fetch(...a)) {
       if (path === '/api/auth/reset/confirm') return reply(200, await confirmReset(env, await readJson(request)));
       if (path === '/api/auth/reset/secure') return reply(200, await secureAccount(env, await readJson(request)));
       if (path === '/api/auth/logout') return reply(200, await logout(env, request));
+      if (path === '/api/log-error') return reply(200, await logClientError(db, request, await readJson(request, MAX_ERROR_BODY)));
     }
     const userId = await verifyUser(request, env);
     if (path === '/api/auth/me' && method === 'GET') return reply(200, await me(env, userId));

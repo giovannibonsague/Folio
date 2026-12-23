@@ -99,6 +99,18 @@ CREATE TABLE IF NOT EXISTS data (
   PRIMARY KEY (user_id, path)
 );
 
+-- Uncaught browser errors, reported by js/errors.js. No user_id: most crashes happen before sign-in
+-- finishes or on pages with no session at all, and knowing who makes it inconsistent with no one.
+CREATE TABLE IF NOT EXISTS client_errors (
+  id         TEXT PRIMARY KEY,
+  created_at INTEGER NOT NULL,
+  message    TEXT NOT NULL,
+  stack      TEXT,
+  url        TEXT,
+  user_agent TEXT
+);
+CREATE INDEX IF NOT EXISTS client_errors_created ON client_errors (created_at);
+
 -- ── One-time copy of an account's old Firebase data ──
 CREATE TABLE IF NOT EXISTS imports (
   user_id       TEXT PRIMARY KEY,
